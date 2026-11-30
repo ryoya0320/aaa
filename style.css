@@ -1,28 +1,71 @@
-* { box-sizing: border-box; }
-body { font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", sans-serif; margin: 0; background: #111827; color: #f9fafb; line-height: 1.6; }
-header { padding: 28px 20px; text-align: center; background: linear-gradient(135deg, #ef4444, #f59e0b); color: #fff; }
-header h1 { margin: 0 0 8px; font-size: 28px; }
-header p { margin: 4px 0; }
-.note { font-size: 13px; opacity: .9; }
-main { max-width: 860px; margin: 0 auto; padding: 20px 16px 40px; }
-.card { background: #1f2937; border: 1px solid #374151; border-radius: 14px; padding: 18px; margin-bottom: 16px; }
-.card h2 { margin-top: 0; font-size: 19px; }
-.card h3 { font-size: 16px; margin-top: 18px; }
-label { display: block; margin: 10px 0; }
-select, input[type="file"], textarea { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid #4b5563; background: #111827; color: #f9fafb; font-size: 15px; }
-input[type="range"] { width: 60%; vertical-align: middle; }
-#dropZone { border: 2px dashed #6b7280; border-radius: 10px; padding: 22px; text-align: center; color: #9ca3af; margin-top: 10px; }
-#dropZone.over { border-color: #f59e0b; color: #fbbf24; background: #111827; }
-.btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
-button { background: #ef4444; color: #fff; border: none; padding: 11px 16px; border-radius: 10px; font-size: 15px; cursor: pointer; }
-button:disabled { opacity: .45; cursor: not-allowed; }
-button:hover:not(:disabled) { filter: brightness(1.12); }
-#seLibrary button { background: #2563eb; padding: 6px 10px; font-size: 13px; }
-#seLibrary { max-height: 260px; overflow-y: auto; }
-.hint { font-size: 13px; color: #9ca3af; }
-#scoreChart { width: 100%; height: auto; background: #111827; border-radius: 8px; }
-#clipList li, #telopList li { margin: 6px 0; }
-#telopList li { cursor: pointer; }
-.preview-wrap { display: flex; justify-content: center; }
-#previewCanvas { width: 320px; max-width: 100%; height: auto; background: #000; border-radius: 12px; border: 1px solid #374151; }
-footer { text-align: center; color: #6b7280; font-size: 13px; padding-bottom: 24px; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  background: #0b1220; color: #f1f5f9; min-height: 100vh;
+  display: flex; flex-direction: column; align-items: center; padding: 10px;
+}
+h1 { font-size: 20px; margin: 6px 0 8px; text-align: center; }
+h1 .blue { color: #38bdf8; }
+h1 .red { color: #f87171; }
+#hud {
+  width: min(960px, 100%); display: flex; flex-wrap: wrap; gap: 8px;
+  align-items: center; justify-content: space-between; margin-bottom: 8px;
+}
+#scoreboard {
+  font-size: 22px; font-weight: bold; background: #111827;
+  border: 1px solid #334155; border-radius: 10px; padding: 6px 14px;
+  display: flex; gap: 10px; align-items: center;
+}
+#scoreboard .b { color: #38bdf8; }
+#scoreboard .r { color: #f87171; }
+#timer { font-variant-numeric: tabular-nums; }
+#possession { font-size: 14px; background: #111827; border: 1px solid #334155; border-radius: 10px; padding: 6px 10px; }
+#possession .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #38bdf8; margin-right: 6px; vertical-align: middle; }
+#powerWrap { flex: 1; min-width: 140px; max-width: 260px; }
+#powerWrap label { font-size: 12px; color: #94a3b8; }
+#powerBarOuter { height: 14px; background: #1e293b; border-radius: 7px; overflow: hidden; border: 1px solid #334155; }
+#powerBar { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #eab308, #ef4444); transition: width 0.05s linear; }
+#controlsTop { display: flex; gap: 8px; flex-wrap: wrap; }
+button, select {
+  font-size: 15px; padding: 8px 12px; border-radius: 8px; border: 1px solid #334155;
+  background: #1e293b; color: #f1f5f9; cursor: pointer;
+}
+button:hover { background: #334155; }
+button.primary { background: #2563eb; border-color: #2563eb; font-weight: bold; }
+button.primary:hover { background: #1d4ed8; }
+#gameWrap { position: relative; width: min(960px, 100%); }
+canvas {
+  width: 100%; height: auto; display: block; background: #15803d;
+  border-radius: 12px; border: 2px solid #14532d; touch-action: none;
+}
+#message {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
+  font-size: clamp(24px, 6vw, 48px); font-weight: bold; color: #fff;
+  text-shadow: 0 3px 12px rgba(0,0,0,0.8); text-align: center; pointer-events: none;
+  display: none; white-space: pre-line; line-height: 1.3;
+}
+#startOverlay {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px;
+  align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.78);
+  border-radius: 12px; text-align: center; padding: 16px;
+}
+#startOverlay p { font-size: 15px; line-height: 1.7; color: #e2e8f0; }
+#help { width: min(960px, 100%); margin-top: 10px; font-size: 14px; line-height: 1.8; color: #cbd5e1; background: #111827; border-radius: 10px; padding: 12px 14px; }
+#help b { color: #fff; }
+/* タッチ操作 */
+#touchControls { display: none; width: min(960px, 100%); margin-top: 10px; justify-content: space-between; align-items: flex-end; }
+#joystick { width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.35); position: relative; touch-action: none; }
+#joyKnob { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,0.65); position: absolute; left: 37px; top: 37px; }
+#touchButtons { display: flex; gap: 10px; align-items: flex-end; }
+#touchButtons button { width: 72px; height: 72px; border-radius: 50%; font-size: 15px; font-weight: bold; padding: 0; }
+#btnShoot { background: #dc2626; border-color: #dc2626; width: 84px !important; height: 84px !important; }
+#btnPass { background: #2563eb; border-color: #2563eb; }
+#btnSprint { background: #059669; border-color: #059669; }
+@media (pointer: coarse) {
+  #touchControls { display: flex; }
+  #help { display: none; }
+}
+@media (max-width: 640px) {
+  h1 { font-size: 17px; }
+  #scoreboard { font-size: 18px; padding: 5px 10px; }
+}
