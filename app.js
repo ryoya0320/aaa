@@ -8,6 +8,7 @@ const state = {
   peaks: [], clips: [],
   playing: false, clipIndex: 0, raf: null, clipStartedAt: 0,
   mediaSource: null, exportRecorder: null, exportChunks: [],
+  cancelled: false, analyser: null,
 };
 const video = $('sourceVideo');
 const previewCanvas = $('previewCanvas');
@@ -110,6 +111,18 @@ function applyFormat() {
 $('format').addEventListener('change', applyFormat);
 
 // ---------- 2. AI分析：音量 + 動き ----------
+// 長い動画の原因：v2までは 0.5秒ごとに全フレームをシークし、音声全体を
+// decodeAudioData でメモリに展開していたため、10分超の動画で iPhone の
+// メモリ不足になり、タブが再読み込みされて最初の画面に戻っていた。
+// v2.1：動画の長さで間引き幅を変え、サンプル数を最大300に制限する。
+// 音声は短い動画だけ decode し、長い動画はシーク＋Analyser で少しずつ測る。
+function analysisStep() {
+  const d = state.duration;
+  if (d <= 300) return 0.5;
+  if (d <= 900) return 1;
+  if (d <= 1800) return 2;
+  return 5; // 30分超は5秒間隔
+}
 async function analyzeAudio(step = 0.5) {
   const buf = await state.file.arrayBuffer();
   const ctx = getAudioCtx();
@@ -119,11 +132,44 @@ async function analyzeAudio(step = 0.5) {
   const n = Math.floor(state.duration / step);
   const out = [];
   for (let i = 0; i < n; i++) {
+    if (state.cancelled) throw new Error('cancelled');
     const start = Math.floor(i * step * sr), end = Math.min(ch.length, Math.floor((i + 1) * step * sr));
     let sum = 0, cnt = 0;
-    for (let j = start; j < end; j += 4) { sum += ch[j] * ch[j]; cnt++; }
+    // 長い動画はさらに間引いて計算量を減らす
+    const stride = state.duration > 900 ? 16 : 4;
+    for (let j = start; j < end; j += stride) { sum += ch[j] * ch[j]; cnt++; }
     out.push(cnt ? Math.sqrt(sum / cnt) : 0);
+    if (i % 50 === 0) await new Promise((r) => setTimeout(r, 0)); // 画面を固まらせない
   }
+  return out;
+}
+// 長い動画用：シークして少しだけ再生し、Analyser で音量を測る（メモリを食わない）
+async function analyzeAudioBySeeking(step) {
+  const ctx = getAudioCtx();
+  if (!state.analyser) {
+    if (!state.mediaSource) state.mediaSource = ctx.createMediaElementSource(video);
+    const an = ctx.createAnalyser(); an.fftSize = 2048;
+    const g = ctx.createGain(); g.gain.value = 0;
+    state.mediaSource.connect(an); an.connect(g); g.connect(ctx.destination);
+    state.analyser = an;
+  }
+  const n = Math.min(240, Math.floor(state.duration / step));
+  const out = [];
+  const data = new Float32Array(state.analyser.fftSize);
+  video.muted = true;
+  for (let i = 0; i < n; i++) {
+    if (state.cancelled) throw new Error('cancelled');
+    await seekTo(i * step);
+    try { await video.play(); } catch {}
+    await new Promise((r) => setTimeout(r, 220));
+    state.analyser.getFloatTimeDomainData(data);
+    let sum = 0; for (let j = 0; j < data.length; j++) sum += data[j] * data[j];
+    out.push(Math.sqrt(sum / data.length));
+    video.pause();
+    $('analyzeProgress').value = (i / n) * 45;
+    if (i % 10 === 0) await new Promise((r) => setTimeout(r, 0));
+  }
+  video.pause();
   return out;
 }
 function seekTo(t) {
@@ -131,17 +177,20 @@ function seekTo(t) {
     const h = () => { video.removeEventListener('seeked', h); res(); };
     video.addEventListener('seeked', h);
     video.currentTime = Math.min(t, Math.max(0, state.duration - 0.05));
-    setTimeout(res, 800);
+    setTimeout(res, 500); // 長い動画では待ち時間を短くする
   });
 }
 async function analyzeMotion(step = 0.5) {
   const c = document.createElement('canvas'); c.width = 64; c.height = 36;
   const x = c.getContext('2d', { willReadFrequently: true });
-  const n = Math.floor(state.duration / step);
+  // フレーム数も最大240に制限する（30分動画でも240回シークで済む）
+  const n = Math.min(240, Math.floor(state.duration / step));
+  const realStep = state.duration / Math.max(1, n);
   const out = []; let prev = null;
   video.pause();
   for (let i = 0; i < n; i++) {
-    await seekTo(i * step);
+    if (state.cancelled) throw new Error('cancelled');
+    await seekTo(i * realStep);
     x.drawImage(video, 0, 0, 64, 36);
     const d = x.getImageData(0, 0, 64, 36).data;
     if (!prev) { out.push(0); }
@@ -152,8 +201,9 @@ async function analyzeMotion(step = 0.5) {
     }
     prev = d;
     $('analyzeProgress').value = 50 + (i / n) * 50;
+    if (i % 20 === 0) await new Promise((r) => setTimeout(r, 0));
   }
-  return out;
+  return { values: out, step: realStep };
 }
 function normalize(arr) {
   const max = Math.max(...arr, 0.0001);
@@ -174,35 +224,65 @@ function findPeaks(score, step = 0.5, minDistSec = 3, topN = 40) {
   }
   return picked.sort((a, b) => a.t - b.t);
 }
+const cancelBtn = $('cancelAnalyzeBtn');
+if (cancelBtn) cancelBtn.addEventListener('click', () => { state.cancelled = true; $('analyzeStatus').textContent = '中断しています…'; });
 $('analyzeBtn').addEventListener('click', async () => {
   if (!state.file) return;
+  state.cancelled = false;
   $('analyzeBtn').disabled = true;
-  $('analyzeStatus').textContent = '分析中… 音量と動きを調べています（長い動画は少し時間がかかります）。';
+  if (cancelBtn) cancelBtn.style.display = 'inline-block';
+  const mins = Math.round(state.duration / 60);
+  $('analyzeStatus').textContent = state.duration > 600
+    ? `分析中… ${mins}分の長い動画なので、間引きして少しずつ調べています。終わるまでこの画面を開いたままにしてください。`
+    : '分析中… 音量と動きを調べています（長い動画は少し時間がかかります）。';
   $('analyzeProgress').style.display = 'block'; $('analyzeProgress').value = 5;
   try {
-    const step = 0.5;
-    const audioRaw = await analyzeAudio(step);
+    let step = analysisStep();
+    if (Math.floor(state.duration / step) > 240) step = state.duration / 240;
+    // 音声：長い動画は decode せずシーク方式に。短い動画で decode が失敗してもシーク方式に切り替える
+    let audioRaw = null, audioNote = '';
+    const useSeeking = state.duration > 600 || (state.file && state.file.size > 150 * 1024 * 1024);
+    try {
+      audioRaw = useSeeking ? await analyzeAudioBySeeking(step) : await analyzeAudio(step);
+    } catch (e) {
+      if (e.message === 'cancelled') throw e;
+      console.warn('audio decode failed, falling back to seeking', e);
+      try { audioRaw = await analyzeAudioBySeeking(step); audioNote = '（音声はシーク方式で代用）'; }
+      catch (e2) {
+        if (e2.message === 'cancelled') throw e2;
+        console.warn('seeking audio failed, motion only', e2);
+        audioRaw = null; audioNote = '（音声が読めなかったため、動きだけで分析）';
+      }
+    }
     $('analyzeProgress').value = 50;
-    const motionRaw = await analyzeMotion(step);
-    const n = Math.min(audioRaw.length, motionRaw.length);
-    state.times = Array.from({ length: n }, (_, i) => i * step);
-    state.audio = normalize(audioRaw.slice(0, n));
+    const motionRes = await analyzeMotion(step);
+    const motionRaw = motionRes.values;
+    const motionStep = motionRes.step;
+    const effStep = motionStep || step;
+    const n = Math.min(audioRaw ? audioRaw.length : Infinity, motionRaw.length);
+    state.times = Array.from({ length: n }, (_, i) => i * effStep);
+    state.audio = audioRaw ? normalize(audioRaw.slice(0, n)) : new Array(n).fill(0);
     state.motion = normalize(motionRaw.slice(0, n));
-    state.score = state.audio.map((a, i) => a * 0.6 + state.motion[i] * 0.4);
+    state.score = state.audio.map((a, i) => audioRaw ? a * 0.6 + state.motion[i] * 0.4 : state.motion[i]);
     state.score = state.score.map((v, i) => {
       const l = state.score[i - 1] ?? v, r = state.score[i + 1] ?? v;
       return (l + v * 2 + r) / 4;
     });
-    state.peaks = findPeaks(state.score, step, 3, 40);
+    state.peaks = findPeaks(state.score, effStep, Math.max(3, effStep * 2), 40);
     drawChart();
-    $('analyzeStatus').textContent = `分析完了！ 盛り上がりの山を ${state.peaks.length} 個見つけました。次は「自動編集プランを作る」を押してください。`;
+    // 万が一タブが再読み込みされても、最後の分析結果を残しておく
+    try { localStorage.setItem('ai-editor-last', JSON.stringify({ name: state.file.name, duration: state.duration, peaks: state.peaks })); } catch {}
+    $('analyzeStatus').textContent = `分析完了！ 盛り上がりの山を ${state.peaks.length} 個見つけました${audioNote}。次は「自動編集プランを作る」を押してください。`;
     $('autoEditBtn').disabled = false;
   } catch (err) {
     console.error(err);
-    $('analyzeStatus').textContent = '分析に失敗しました: ' + err.message + '（音声のない動画や対応していない形式の可能性があります）';
+    if (err.message === 'cancelled') $('analyzeStatus').textContent = '分析を中断しました。もう一度「AI分析スタート」を押せば最初からやり直せます。';
+    else $('analyzeStatus').textContent = '分析に失敗しました: ' + err.message + '（音声のない動画や対応していない形式の可能性があります。動画を短く切ってから試すのもおすすめです）';
   } finally {
     $('analyzeProgress').style.display = 'none';
+    if (cancelBtn) cancelBtn.style.display = 'none';
     $('analyzeBtn').disabled = false;
+    try { video.pause(); } catch {}
   }
 });
 function drawChart() {
@@ -511,6 +591,12 @@ $('exportBtn').addEventListener('click', async () => {
       state.mediaSource.connect(g); g.connect(dest); g.connect(ctx.destination);
       state._exportGain = g;
     } else if (state._exportGain) state._exportGain.gain.value = parseFloat($('origVolume').value);
+    else {
+      // 長い動画の分析で mediaSource を先に作っていた場合：書き出し用にもつなぎ直す
+      const g = ctx.createGain(); g.gain.value = parseFloat($('origVolume').value);
+      state.mediaSource.connect(g); g.connect(dest); g.connect(ctx.destination);
+      state._exportGain = g;
+    }
     video.muted = true;
     const origPlaySE = window.playSE;
     window.playSE = (name) => origPlaySE(name, dest);

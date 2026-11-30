@@ -80,8 +80,10 @@
     <div class="btn-row">
       <button id="analyzeBtn" disabled>🔍 AI分析スタート</button>
       <button id="autoEditBtn" disabled>✂️ 自動編集プランを作る</button>
+      <button id="cancelAnalyzeBtn" type="button" style="display:none;background:#6b7280">中断する</button>
     </div>
     <p id="analyzeStatus"></p>
+    <p class="hint">長い動画（10分超）は自動で間引き分析になります。iPhoneではタブの再読み込みを防ぐため、分析中は他のアプリに切り替えず、この画面を開いたままにしてください。</p>
     <progress id="analyzeProgress" value="0" max="100" style="display:none"></progress>
     <p class="hint">長編を選ぶと、ピークを最大40個まで拾って、チャプター風のテロップ付きで長くまとめます。ゆっくり実況はクリップを長めに、ナレーションをゆっくり・丁寧にします。</p>
   </section>
