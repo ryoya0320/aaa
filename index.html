@@ -23,7 +23,10 @@
     <label>動画のジャンル
       <select id="genre">
         <option value="general">なんでも（汎用）</option>
-        <option value="game">ゲーム・eFootball</option>
+        <option value="game">ゲーム（汎用）</option>
+        <option value="efootball">eFootball（イーフト）</option>
+        <option value="fortnite">フォートナイト</option>
+        <option value="minecraft">マイクラ</option>
         <option value="cooking">料理・グルメ</option>
         <option value="travel">旅行・おでかけ</option>
         <option value="daily">日常・Vlog</option>
@@ -70,9 +73,30 @@
     <label>効果音の音量 <input type="range" id="seVolume" min="0" max="1" step="0.05" value="0.8"> <span id="seVolumeVal">0.8</span></label>
     <label><input type="checkbox" id="narrationOn" checked> ナレーション（ブラウザ読み上げ）をプレビューで流す</label>
     <label><input type="checkbox" id="impactOn" checked> 短編のインパクト演出（フラッシュ・ズーム・揺れ・枠）を入れる</label>
-    <label>テロップスタイル（120種類）
+    <label>テロップスタイル（120種類・出発点として選ぶ）
       <select id="telopStyle"></select>
     </label>
+    <fieldset style="border:1px solid #4b5563;border-radius:10px;padding:12px;margin-top:10px">
+      <legend>テロップを自分で決める（カスタム）</legend>
+      <p class="hint">ここで決めた色・フォント・サイズが、プリセットより優先されます。変えたらプレビューで確認できます。</p>
+      <label>上の背景色 <input type="color" id="telopTopBg" value="#dc2626"></label>
+      <label>上の文字色 <input type="color" id="telopTopText" value="#ffffff"></label>
+      <label>下の文字色 <input type="color" id="telopBottomText" value="#facc15"></label>
+      <label>文字のフチ色 <input type="color" id="telopOutline" value="#000000"></label>
+      <label>フォント
+        <select id="telopFont">
+          <option value="sans-serif">ゴシック（標準・読みやすい）</option>
+          <option value="serif">明朝（しっとり）</option>
+          <option value="monospace">等幅（ゲーム・機械っぽい）</option>
+          <option value="cursive">丸ゴシック風（やさしい）</option>
+          <option value="fantasy">ポップ（目立つ）</option>
+        </select>
+      </label>
+      <label>文字の大きさ <input type="range" id="telopSize" min="70" max="150" step="5" value="100"> <span id="telopSizeVal">100%</span></label>
+      <label><input type="checkbox" id="telopBold" checked> 太字にする</label>
+      <label><input type="checkbox" id="telopShadow" checked> 文字に影・フチをつける</label>
+      <div class="btn-row"><button id="applyPresetBtn" type="button">プリセットの色をカスタムに反映する</button></div>
+    </fieldset>
     <div class="btn-row">
       <button id="randomTelopBtn" type="button">🎲 テロップをランダムに変える</button>
       <button id="randomSeBtn" type="button">🎲 効果音をランダムに変える</button>

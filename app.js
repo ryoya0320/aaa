@@ -308,63 +308,87 @@ function drawChart() {
 }
 
 // ---------- 3. 自動編集プラン ----------
-// ジャンル別テロップ（eFootball以外にも対応）
+// ジャンル別テロップ（ゲームは eFootball / フォートナイト / マイクラを想定）
 const GENRE_TEMPLATES = {
   general: [
-    { top: '🔥 最大の盛り上がり！', bottom: 'ここを見逃すな！', se: 'drum1' },
-    { top: 'この瞬間がすごい！', bottom: 'もう一度見たくなる', se: 'cheer1' },
-    { top: 'まさかの展開！', bottom: '最後まで見てね', se: 'pop1' },
-    { top: '決まった！', bottom: 'ナイス！', se: 'drum3' },
-    { top: 'ここがポイント', bottom: '注目して見て！', se: 'chime1' },
-    { top: 'お見事！', bottom: '拍手したくなる', se: 'cheer3' },
+    { top: '🔥 最大の盛り上がり！', bottom: 'ここを見逃すな！', se: 'don' },
+    { top: 'この瞬間がすごい！', bottom: 'もう一度見たくなる', se: 'cheer' },
+    { top: 'まさかの展開！', bottom: '最後まで見てね', se: 'pop' },
+    { top: '決まった！', bottom: 'ナイス！', se: 'seikai' },
+    { top: 'ここがポイント', bottom: '注目して見て！', se: 'ding' },
+    { top: 'お見事！', bottom: '拍手したくなる', se: 'clap' },
   ],
   game: [
-    { top: 'これぞ勝ち越し弾！', bottom: '3分後の劇的ゴール', se: 'drum1' },
-    { top: '同点にされた…', bottom: 'ここから反撃！', se: 'tension1' },
-    { top: '決まった！ GOAL！', bottom: 'ナイスプレー！', se: 'fanfare1' },
-    { top: '神セーブ！', bottom: '守りきった！', se: 'cheer2' },
-    { top: 'このドリブルを見て！', bottom: '抜け出した！', se: 'game1' },
-    { top: '逆転劇のはじまり', bottom: '最後まで見てね', se: 'drum5' },
+    { top: '決まった！', bottom: 'ナイスプレー！', se: 'levelup' },
+    { top: 'まさかの展開！', bottom: 'ここから反撃！', se: 'drumroll' },
+    { top: 'すごいプレー！', bottom: 'もう一度見て！', se: 'fanfare' },
+    { top: '守りきった！', bottom: 'ナイス守備！', se: 'cheer' },
+    { top: 'この動きを見て！', bottom: '抜け出した！', se: 'jump' },
+    { top: '逆転劇のはじまり', bottom: '最後まで見てね', se: 'victory' },
+  ],
+  efootball: [
+    { top: 'これぞ勝ち越し弾！', bottom: '3分後の劇的ゴール', se: 'goal' },
+    { top: '同点にされた…', bottom: 'ここから反撃！', se: 'drumroll' },
+    { top: '決まった！ GOAL！', bottom: 'ナイスプレー！', se: 'fanfare' },
+    { top: '神セーブ！', bottom: '守りきった！', se: 'cheer' },
+    { top: 'このドリブルを見て！', bottom: '抜け出した！', se: 'slash' },
+    { top: '逆転劇のはじまり', bottom: '最後まで見てね', se: 'whistle' },
+  ],
+  fortnite: [
+    { top: 'ビクロイ！', bottom: '最後の1人になった！', se: 'victoryroyale' },
+    { top: '建築バトル！', bottom: '壁を張って守れ！', se: 'build' },
+    { top: '宝箱発見！', bottom: '何が出るかな？', se: 'chest' },
+    { top: 'シールド回復！', bottom: '体力を戻した！', se: 'shield' },
+    { top: 'ヘッドショット！', bottom: '決まった！', se: 'slash' },
+    { top: 'ストームが来る！', bottom: '急いで逃げて！', se: 'countdown' },
+  ],
+  minecraft: [
+    { top: '建築完成！', bottom: 'すごいお家ができた！', se: 'build' },
+    { top: 'ダイヤ発見！', bottom: 'キラキラ光ってる！', se: 'diamond' },
+    { top: 'クリーパー！', bottom: '逃げて！', se: 'creeper' },
+    { top: '夜が来た…', bottom: 'モンスターに注意！', se: 'thunder' },
+    { top: 'レッドストーン発動！', bottom: '仕掛けが動いた！', se: 'powerup' },
+    { top: 'エンダードラゴン！', bottom: '最後の戦い！', se: 'explosion' },
   ],
   cooking: [
-    { top: 'じゅわ〜っと焼けた！', bottom: '音までおいしい', se: 'pop3' },
-    { top: '切った瞬間が最高！', bottom: '断面を見て！', se: 'chime2' },
-    { top: '完成！', bottom: 'いただきます！', se: 'fanfare2' },
-    { top: '隠し味はこれ！', bottom: '真似したくなる', se: 'chime1' },
-    { top: 'とろ〜り', bottom: 'たまらない', se: 'soft1' },
-    { top: '盛り付けのポイント', bottom: 'ここがコツ', se: 'pop5' },
+    { top: 'じゅわ〜っと焼けた！', bottom: '音までおいしい', se: 'sizzle' },
+    { top: '切った瞬間が最高！', bottom: '断面を見て！', se: 'ding' },
+    { top: '完成！', bottom: 'いただきます！', se: 'fanfare' },
+    { top: '隠し味はこれ！', bottom: '真似したくなる', se: 'seikai' },
+    { top: 'とろ〜り', bottom: 'たまらない', se: 'softpop' },
+    { top: '盛り付けのポイント', bottom: 'ここがコツ', se: 'eat' },
   ],
   travel: [
-    { top: '絶景が広がった！', bottom: 'ここはどこでしょう？', se: 'chime3' },
-    { top: 'この景色、すごくない？', bottom: '行ってみたくなる', se: 'cheer4' },
-    { top: '到着！', bottom: 'ついに来た！', se: 'fanfare3' },
-    { top: '地元の味を発見', bottom: 'おいしそう！', se: 'pop2' },
-    { top: '夕日がきれい', bottom: 'しばらく見とれた', se: 'soft2' },
-    { top: '次の場所へ', bottom: 'まだまだ続くよ', se: 'whoosh1' },
+    { top: '絶景が広がった！', bottom: 'ここはどこでしょう？', se: 'sparkle' },
+    { top: 'この景色、すごくない？', bottom: '行ってみたくなる', se: 'cheer' },
+    { top: '到着！', bottom: 'ついに来た！', se: 'fanfare' },
+    { top: '地元の味を発見', bottom: 'おいしそう！', se: 'eat' },
+    { top: '夕日がきれい', bottom: 'しばらく見とれた', se: 'softchime' },
+    { top: '次の場所へ', bottom: 'まだまだ続くよ', se: 'whoosh' },
   ],
   daily: [
-    { top: '今日のハイライト', bottom: 'こんなことがあったよ', se: 'pop4' },
-    { top: 'ちょっとした幸せ', bottom: 'ほっこりする', se: 'soft3' },
-    { top: 'まさかのハプニング', bottom: '笑っちゃった', se: 'game2' },
-    { top: 'お気に入りの瞬間', bottom: '何回も見ちゃう', se: 'chime4' },
-    { top: '今日もおつかれさま', bottom: '明日もがんばろう', se: 'soft4' },
-    { top: '気づいたこと', bottom: 'ためになるよ', se: 'chime1' },
+    { top: '今日のハイライト', bottom: 'こんなことがあったよ', se: 'pop' },
+    { top: 'ちょっとした幸せ', bottom: 'ほっこりする', se: 'softpop' },
+    { top: 'まさかのハプニング', bottom: '笑っちゃった', se: 'jump' },
+    { top: 'お気に入りの瞬間', bottom: '何回も見ちゃう', se: 'ding' },
+    { top: '今日もおつかれさま', bottom: '明日もがんばろう', se: 'softchime' },
+    { top: '気づいたこと', bottom: 'ためになるよ', se: 'decision' },
   ],
   pet: [
-    { top: 'かわいすぎる！', bottom: '見てこの顔！', se: 'cheer5' },
-    { top: 'おもちゃに夢中', bottom: '遊び方が天才', se: 'game3' },
-    { top: 'お昼寝タイム', bottom: '癒される〜', se: 'soft5' },
-    { top: 'いたずら発見！', bottom: '怒れない…', se: 'pop6' },
-    { top: 'おやつの時間', bottom: '待てができるかな？', se: 'chime5' },
-    { top: '今日のベストショット', bottom: '保存したくなる', se: 'fanfare4' },
+    { top: 'かわいすぎる！', bottom: '見てこの顔！', se: 'cat' },
+    { top: 'おもちゃに夢中', bottom: '遊び方が天才', se: 'jump' },
+    { top: 'お昼寝タイム', bottom: '癒される〜', se: 'softpop' },
+    { top: 'いたずら発見！', bottom: '怒れない…', se: 'dog' },
+    { top: 'おやつの時間', bottom: '待てができるかな？', se: 'ding' },
+    { top: '今日のベストショット', bottom: '保存したくなる', se: 'shutter' },
   ],
   kids: [
-    { top: 'ディノの大冒険！', bottom: 'どうなるかな？', se: 'game4' },
-    { top: 'やったー！', bottom: 'みんなで大喜び', se: 'cheer6' },
-    { top: '困ったな…', bottom: 'どうする？', se: 'tension2' },
-    { top: 'お友だちが来たよ', bottom: 'やさしいね', se: 'soft6' },
-    { top: 'ハッピーエンド！', bottom: 'よかったね', se: 'fanfare5' },
-    { top: '次はどうなる？', bottom: 'お楽しみに！', se: 'pop7' },
+    { top: 'ディノの大冒険！', bottom: 'どうなるかな？', se: 'jump' },
+    { top: 'やったー！', bottom: 'みんなで大喜び', se: 'cheer' },
+    { top: '困ったな…', bottom: 'どうする？', se: 'drumroll' },
+    { top: 'お友だちが来たよ', bottom: 'やさしいね', se: 'softpop' },
+    { top: 'ハッピーエンド！', bottom: 'よかったね', se: 'fanfare' },
+    { top: '次はどうなる？', bottom: 'お楽しみに！', se: 'coin' },
   ],
 };
 $('autoEditBtn').addEventListener('click', () => {
@@ -455,9 +479,45 @@ function speak(text) {
 }
 
 // ---------- 4. プレビュー（インパクト演出付き） ----------
+// テロップは選択式ではなく、カスタム欄で決めた色・フォント・サイズが優先される。
+// プリセットは出発点として、カスタム欄へ色を読み込むだけ。
 function currentTelopStyle() {
-  return TELOP_STYLES.find((s) => s.id === $('telopStyle').value) || TELOP_STYLES[0];
+  const base = TELOP_STYLES.find((s) => s.id === $('telopStyle').value) || TELOP_STYLES[0];
+  const val = (id, fallback) => { const el = $(id); return el ? el.value : fallback; };
+  return {
+    ...base,
+    topBg: val('telopTopBg', base.topBg),
+    topText: val('telopTopText', base.topText),
+    bottomText: val('telopBottomText', base.bottomText),
+    outline: val('telopOutline', '#000000'),
+    font: val('telopFont', 'sans-serif'),
+    sizeScale: (parseFloat(val('telopSize', '100')) || 100) / 100,
+    bold: $('telopBold') ? $('telopBold').checked : true,
+    shadow: $('telopShadow') ? $('telopShadow').checked : true,
+  };
 }
+function telopFont(sizePx, style) {
+  const weight = style.bold ? 'bold' : 'normal';
+  return `${weight} ${sizePx}px ${style.font || 'sans-serif'}`;
+}
+// プリセットの色をカスタム欄に反映する
+const applyPresetBtn = $('applyPresetBtn');
+if (applyPresetBtn) applyPresetBtn.addEventListener('click', () => {
+  const base = TELOP_STYLES.find((s) => s.id === $('telopStyle').value) || TELOP_STYLES[0];
+  if ($('telopTopBg')) $('telopTopBg').value = base.topBg;
+  if ($('telopTopText')) $('telopTopText').value = base.topText;
+  if ($('telopBottomText')) $('telopBottomText').value = base.bottomText;
+  $('playStatus').textContent = `「${base.name}」の色をカスタム欄に反映しました。ここから色やフォントを自由に変えられます。`;
+  drawFrame();
+});
+// カスタム欄を変えたらすぐプレビューに反映する
+['telopTopBg', 'telopTopText', 'telopBottomText', 'telopOutline', 'telopFont', 'telopSize', 'telopBold', 'telopShadow'].forEach((id) => {
+  const el = $(id);
+  if (el) el.addEventListener('input', () => {
+    if (id === 'telopSize' && $('telopSizeVal')) $('telopSizeVal').textContent = el.value + '%';
+    drawFrame();
+  });
+});
 function drawFrame() {
   const W = previewCanvas.width, H = previewCanvas.height;
   const fmt = $('format').value;
@@ -497,21 +557,20 @@ function drawFrame() {
   const clip = state.clips[state.clipIndex];
   if (!clip) return;
   const style = currentTelopStyle();
-  const fontScale = W / 720;
+  const fontScale = (W / 720) * (style.sizeScale || 1);
   pctx.textAlign = 'center';
   const topH = Math.round(110 * fontScale * (style.big ? 1.15 : 1));
   const topY = Math.round(40 * fontScale);
   pctx.fillStyle = style.topBg;
   pctx.fillRect(0, topY, W, topH);
   pctx.fillStyle = style.topText;
-  pctx.font = `bold ${Math.round(52 * fontScale * (style.big ? 1.12 : 1))}px sans-serif`;
-  if (style.thick) { pctx.lineWidth = 6; pctx.strokeStyle = '#000'; pctx.strokeText(clip.top, W / 2, topY + topH * 0.68); }
+  pctx.font = telopFont(Math.round(52 * fontScale * (style.big ? 1.12 : 1)), style);
+  if (style.shadow) { pctx.lineWidth = 6; pctx.strokeStyle = style.outline || '#000'; pctx.strokeText(clip.top, W / 2, topY + topH * 0.68); }
   wrapText(pctx, clip.top, W / 2, topY + topH * 0.68, W - 40, 58 * fontScale);
   // 下テロップ
   const bottomY = H - Math.round(100 * fontScale);
-  pctx.font = `bold ${Math.round(44 * fontScale)}px sans-serif`;
-  pctx.lineWidth = 8; pctx.strokeStyle = '#000';
-  pctx.strokeText(clip.bottom, W / 2, bottomY);
+  pctx.font = telopFont(Math.round(44 * fontScale), style);
+  if (style.shadow) { pctx.lineWidth = 8; pctx.strokeStyle = style.outline || '#000'; pctx.strokeText(clip.bottom, W / 2, bottomY); }
   pctx.fillStyle = style.bottomText; pctx.fillText(clip.bottom, W / 2, bottomY);
   // インパクト演出：フラッシュ・枠・中央の大文字
   if (impact && elapsed < 0.4) {
