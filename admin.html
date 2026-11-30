@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ふたり∞ 管理画面</title>
+<meta name="theme-color" content="#ff5d8f">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<style>
+  .room-list button{margin:2px 4px 2px 0}
+  pre.data{background:#fff5f6;border:1px solid #ffd6de;border-radius:12px;padding:12px;white-space:pre-wrap;word-break:break-word;font-size:13px;max-height:420px;overflow:auto}
+  .stat{font-size:18px;font-weight:800;color:#ff5d8f}
+</style></head>
+<body>
+<div id="toast" class="toast" role="status"></div>
+<header><h1>ふたり∞ 管理画面</h1><p>カップルアプリの管理者ページ（閲覧のみ）</p></header>
+<main style="max-width:720px">
+<div class="card"><h2>👤 管理者ログイン</h2>
+<p id="adminStatus" class="muted">ログインしていません</p>
+<button id="adminGoogle">Googleでログイン</button>
+<button class="small danger hidden" id="adminLogout">ログアウト</button>
+<p class="muted">管理者（r3815027@gmail.com）だけが使えます。それ以外の方は「管理者ではありません」と表示され、データは見えません。</p></div>
+<div id="adminArea" class="hidden">
+<div class="card"><h2>📊 概要</h2>
+<p>ふたりの部屋の数：<span class="stat" id="roomCount">—</span></p>
+<button id="reloadRooms">一覧を更新する</button>
+<p id="adminMsg" class="muted"></p></div>
+<div class="card"><h2>🏠 部屋一覧</h2><div id="roomList" class="room-list"><p class="muted">読み込み中…</p></div></div>
+<div class="card hidden" id="roomDetailCard"><h2>🔍 部屋の内容（読み取り専用）</h2>
+<p>部屋コード：<b id="detailCode"></b></p>
+<div id="roomSummary"></div>
+<pre class="data" id="roomData"></pre>
+<button class="danger" id="deleteRoom">この部屋を削除する</button>
+<button class="secondary" id="closeDetail">閉じる</button></div>
+</div>
+<p class="muted center"><a href="./">← ふたり∞ アプリに戻る</a></p>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="admin.js"></script></body></html>

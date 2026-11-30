@@ -8,7 +8,7 @@ function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){
 function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll();scheduleSync()}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function saveAsync(){const run=()=>{saveLocal();scheduleSync()};if(window.requestIdleCallback){try{requestIdleCallback(run,{timeout:500});return}catch(e){}}setTimeout(run,0)}
-let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',love:20,moodMe:'',moodPartner:'',word:'',view:'あなた',messages:[],events:[],diary:[],album:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
+let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',roomId:'',uid:'',love:20,moodMe:'',moodPartner:'',word:'',view:'あなた',messages:[],events:[],diary:[],album:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
 // Migration for data saved by earlier versions
 if(!S.futariTime)S.futariTime='21:00';
 if(!S.notif)S.notif={msg:true,daily:true,anni:true};
@@ -21,18 +21,49 @@ if(!S.lastAnniNotified)S.lastAnniNotified='';
 if(!S.qDate)S.qDate='';
 if(!S.code)S.code=makeCode();
 if(!S._sectionTs)S._sectionTs={};
+// 旧方式（相手のコードを入れる）からの移行：入れた相手コードを共有ルームIDにする
+if(!S.roomId&&S.linked&&S.linkedCode)S.roomId=String(S.linkedCode).trim().toLowerCase();
+if(typeof S.uid!=='string')S.uid='';
 
 // ---------- Firebase Firestore リアルタイム同期 ----------
 // 公開用のクライアント設定です（パスワードや秘密情報ではありません）。
 const firebaseConfig={apiKey:"AIzaSyCfqydG9N6dbmB9mz32TJCeTmrqdr1nb-8",authDomain:"futari-infinity.firebaseapp.com",projectId:"futari-infinity",storageBucket:"futari-infinity.firebasestorage.app",messagingSenderId:"1043800474616",appId:"1:1043800474616:web:e9d37610254433acba4c0d"};
-let db=null, firebaseReady=false;
+let db=null, firebaseReady=false, auth=null;
 try{
   if(window.firebase&&firebase.apps.length===0)firebase.initializeApp(firebaseConfig);
   if(window.firebase&&firebase.apps.length>0){db=firebase.firestore();firebaseReady=true;}
 }catch(e){console.warn('Firebase init failed (local-only mode)',e);db=null;firebaseReady=false;}
+// ログイン（Firebase Auth）。未ログインでもローカルでは今まで通り使える。
+try{ if(window.firebase&&firebase.auth)auth=firebase.auth(); }catch(e){auth=null}
+let inviteJoined=false;
+function authErrorToast(err){
+  const c=(err&&err.code)||'';
+  if(c==='auth/operation-not-enabled'||c==='auth/admin-restricted-operation')showToast('このログイン方法はまだ有効になっていません。管理者に連絡してね');
+  else if(c==='auth/email-already-in-use')showToast('このメールアドレスは登録済みです。ログインしてください');
+  else if(c==='auth/weak-password')showToast('パスワードは6文字以上にしてください');
+  else if(c==='auth/invalid-email')showToast('メールアドレスの形が正しくありません');
+  else if(c==='auth/user-not-found'||c==='auth/wrong-password'||c==='auth/invalid-credential')showToast('メールアドレスかパスワードが違います');
+  else if(c==='auth/popup-blocked'||c==='auth/cancelled-popup-request')showToast('ポップアップがブロックされました。もう一度試してね');
+  else if(c==='auth/popup-closed-by-user')showToast('ログインをキャンセルしました');
+  else showToast('ログインできませんでした。ネットを確認してね');
+}
+function updateAuthUI(){
+  const st=$('authStatus'), lo=$('authLogout');
+  const u=auth&&auth.currentUser;
+  if(st)st.textContent=u?('ログイン中：'+u.email):'ログインしていません';
+  if(lo)lo.classList.toggle('hidden',!u);
+}
+if(auth){
+  auth.onAuthStateChanged(user=>{
+    S.uid=user?user.uid:'';
+    saveLocal();updateAuthUI();
+    if(user){ if(S.linked&&S.roomId)startSync(); }
+    else setSyncStatus('ログインすると同期できます');
+  });
+}
 // 同期するセクション。アルバム（写真）は1MBの制限を超えるため同期しない（端末内のみ）。
 const SECTIONS={
-  profile:['myName','partnerName','anniv','myBirth','partnerBirth','code','linked','linkedCode'],
+  profile:['myName','partnerName','anniv','myBirth','partnerBirth'], // code/linkedCode/roomIdは同期しない（端末ごとのローカル情報）
   home:['love','moodMe','moodPartner','word','moodLog'],
   chat:['messages'],
   calendar:['events'],
@@ -44,7 +75,7 @@ const SECTIONS={
   pet:['pet'],
   settings:['qDate'],
 };
-const LOCAL_ONLY=['album','notif','notifLog','unreadChat','lastDailyNotified','lastAnniNotified','view','_sectionTs'];
+const LOCAL_ONLY=['album','notif','notifLog','unreadChat','lastDailyNotified','lastAnniNotified','view','_sectionTs','code','linkedCode','roomId','uid'];
 let syncUnsub=null, syncTimer=null, lastPushed=null, applyingRemote=false, syncStarted=false;
 function sectionSnapshot(){
   const out={};
@@ -57,10 +88,9 @@ function buildSyncPayload(){
   return p;
 }
 function getRoomId(){
-  // 共有ルームはカップルコード。連携済みなら相手のコード（入力したコード）、
-  // 未連携なら自分のコードを使う。両方のスマホで同じコードになれば同じ部屋になる。
-  const c=S.linked&&S.linkedCode?S.linkedCode:S.code;
-  return String(c||'').trim().toLowerCase();
+  // 共有ルームは1つだけ。つくる側が作った6文字コード（S.roomId）がそのまま部屋の名前。
+  // 参加する側も同じroomIdを入れるので、必ず同じ部屋になる。
+  return String(S.roomId||'').trim().toLowerCase();
 }
 function setSyncStatus(text){
   const a=$('syncStatus'),b=$('syncStatusCard');
@@ -77,11 +107,13 @@ function markChangedSections(){
 function scheduleSync(){
   // 初回マージが終わるまでは自動送信しない（連携直後の競合を防ぐ）
   if(!firebaseReady||!db||!S.linked||!syncStarted)return;
+  if(!auth||!auth.currentUser)return; // ログインしていないと同期しない
   clearTimeout(syncTimer);
   syncTimer=setTimeout(()=>{pushToFirestore().catch(e=>{console.warn('sync push failed',e);setSyncStatus('同期エラー（また試します）')})},800);
 }
 async function pushToFirestore(){
   if(!firebaseReady||!db||!S.linked||applyingRemote)return;
+  if(!auth||!auth.currentUser)return; // ログイン必須
   const room=getRoomId();if(!room)return;
   setSyncStatus('同期中…');
   const snap=markChangedSections();
@@ -94,6 +126,7 @@ function applyRemoteSection(sec,data){
 }
 function startSync(){
   if(!firebaseReady||!db){setSyncStatus('オフライン（この端末だけに保存）');return}
+  if(!auth||!auth.currentUser){setSyncStatus('ログインすると同期できます');return}
   if(!S.linked){setSyncStatus('オフライン（この端末だけに保存）');return}
   const room=getRoomId();if(!room){setSyncStatus('オフライン（この端末だけに保存）');return}
   stopSync();
@@ -152,6 +185,34 @@ function stopSync(){
 }
 window.addEventListener('online',()=>{if(S.linked)startSync()});
 window.addEventListener('offline',()=>setSyncStatus('オフライン（この端末だけに保存）'));
+// ---------- 招待リンク / 参加 ----------
+// つくる側：招待リンクを作る（6文字コードを1回だけ作る）
+function createInvite(){
+  const code=makeCode();
+  S.roomId=code.toLowerCase();S.linked=true;
+  save();startSync();
+  showToast('招待リンクを作ったよ。パートナーに送ってね');
+}
+// 参加する側：コードを1回だけ入れる
+function joinRoom(code){
+  const c=String(code||'').trim().toUpperCase();
+  if(c.length!==6){$('linkMsg').textContent='6文字のコードを入れてね';return false}
+  S.roomId=c.toLowerCase();S.linked=true;
+  save();startSync();
+  $('linkMsg').textContent='連携しました💕 同期を始めます…';
+  return true;
+}
+// 招待リンク（?invite=CODE）で開いたら、入力なしで自動参加する
+function applyInviteFromUrl(){
+  try{
+    const code=new URLSearchParams(location.search).get('invite');
+    if(!code)return;
+    const c=String(code).trim().toUpperCase();
+    if(c.length!==6)return;
+    if(S.roomId===c.toLowerCase()&&S.linked)return;
+    S.roomId=c.toLowerCase();S.linked=true;saveLocal();inviteJoined=true;
+  }catch(e){}
+}
 const QUESTIONS=['初めて会ったとき、相手の第一印象は？','相手の好きなところを3つ教えて','ふたりで行きたい場所はどこ？','理想の休日の過ごし方は？','相手に直してほしいことはある？','一番の思い出は？','相手の料理で一番好きなのは？','10年後、ふたりはどうなっていたい？','相手のどんなところにキュンとした？','最近、相手にありがとうと思ったことは？','ふたりのルールを作るなら何？','相手の誕生日にしたいことは？','一緒にやってみたい趣味は？','相手の寝顔を見たことはある？','けんかしたとき、どう仲直りしたい？','相手の笑顔が一番好きな瞬間は？','ふたりで挑戦したいことは？','相手のことを一番に思い出すものは？','デートで一番楽しかったのは？','相手にサプライズするなら何？','ふたりの記念日にしたいことは？','相手の意外な一面は？','一緒に住むならどんな家がいい？','相手の手料理、点数をつけるなら？','ふたりで見たい映画は？','相手の声で好きな言葉は？','最近のふたりのニュースは？','相手と過ごす一番幸せな時間は？','ふたりの将来の夢は？','相手に今伝えたいことは？','初めてのデート、覚えてる？','相手のどんなところを尊敬してる？'];
 const IDEAS={ '☕ カフェ':['おしゃれなカフェでケーキを食べる','カフェで読書デート','カフェ巡りスタンプラリー'], '🎬 映画':['話題の映画を観る','おうち映画館（ポップコーン付き）','昔の名作を観る'], '🌿 おでかけ':['公園でピクニック','水族館に行く','夜景を見に行く'], '🏠 おうちデート':['一緒に料理を作る','ボードゲームをする','お互いの好きな曲をかけ合う'], '✈️ 旅行':['日帰り温泉','海に行く','紅葉を見に行く'], '🎨 体験':['陶芸体験','写真を撮りに行く','パン作り体験'] };
 const STAMPS=['❤️','😍','🥰','😘','🎉','👍','😂','💐'];
@@ -172,11 +233,21 @@ function renderHome(){
   $('loveBar').style.width=Math.min(100,S.love)+'%';$('loveCount').textContent=S.love;
   $('moodSaved').textContent=S.moodMe?('あなた：'+S.moodMe+' ／ パートナー：'+S.moodPartner):'';
   $('wordSaved').textContent=S.word?('「'+S.word+'」'):'';
-  $('linkStatusTop').textContent=S.linked?('💕 '+(S.partnerName||'パートナー')+'と連携中（コード：'+S.code+'）'):'まだ連携していません';
+  $('linkStatusTop').textContent=S.linked?('💕 '+(S.partnerName||'パートナー')+'と連携中（コード：'+(S.roomId||'').toUpperCase()+'）'):'まだ連携していません';
   const evs=S.events.filter(e=>e.date===todayStr());
   $('todayEvents').innerHTML=evs.length?evs.map(e=>'<div class="item">📌 '+esc(e.title)+'（'+esc(e.kind)+'）</div>').join(''):'予定はありません';
-  $('myCode').textContent=S.code;
-  $('myName').value=S.myName;$('partnerName').value=S.partnerName;$('annivDate').value=S.anniv;$('myBirth').value=S.myBirth;$('partnerBirth').value=S.partnerBirth;
+  const rc=$('roomCode');if(rc)rc.textContent=(S.roomId||'------').toUpperCase();
+  const il=$('inviteLink');if(il)il.textContent=S.roomId?('https://ryoya0320.github.io/ai-video-editor/?invite='+S.roomId.toUpperCase()):'';
+  const ib=$('inviteBox');if(ib)ib.classList.toggle('hidden',!S.roomId);
+}
+// 設定タブのプロフィール編集カード
+function renderProfileSettings(){
+  if($('pfMyName'))$('pfMyName').value=S.myName||'';
+  if($('pfPartnerName'))$('pfPartnerName').value=S.partnerName||'';
+  if($('pfAnniv'))$('pfAnniv').value=S.anniv||'';
+  if($('pfMyBirth'))$('pfMyBirth').value=S.myBirth||'';
+  if($('pfPartnerBirth'))$('pfPartnerBirth').value=S.partnerBirth||'';
+  if($('pfWord'))$('pfWord').value=S.word||'';
 }
 $('sendHeart').onclick=()=>{S.love=Math.min(100,S.love+1);addPetXp(1,1);save()};
 $('sendHeartPartner').onclick=()=>{S.love=Math.min(100,S.love+1);save();alert('パートナーからハートが届きました💗')};
@@ -274,17 +345,28 @@ function renderIdeas(){
 window.pickCat=c=>{ideaCat=c;renderIdeas()};
 window.ideaToTodo=t=>{S.todos.push({id:uid(),text:t,who:'ふたり',done:false});save();alert('TODOに追加しました')};
 window.ideaToCal=t=>{S.events.push({id:uid(),date:todayStr(),title:t,kind:'デート'});save();alert('今日の予定に追加しました')};
-// profile / link
-$('saveProfile').onclick=()=>{S.myName=$('myName').value.trim();S.partnerName=$('partnerName').value.trim();S.anniv=$('annivDate').value;S.myBirth=$('myBirth').value;S.partnerBirth=$('partnerBirth').value;save();alert('プロフィールを保存しました')};
-$('copyCode').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(S.code).then(()=>alert('コードをコピーしました：'+S.code))};
-$('linkCode').onclick=()=>{const c=$('partnerCode').value.trim().toUpperCase();if(c.length!==6){$('linkMsg').textContent='6文字のコードを入れてね';return}if(c===S.code){$('linkMsg').textContent='それは自分のコードです。相手のコードを入れてね';return}S.linked=true;S.linkedCode=c;$('linkMsg').textContent='連携しました💕 コード '+c+' とつながりました。同期を始めます…';save();startSync()};
-$('unlink').onclick=()=>{stopSync();S.linked=false;S.linkedCode='';save();$('linkMsg').textContent='連携を解除しました。同期も止めました'};
+// profile / link（設定タブ）
+// プロフィール編集（設定タブのカード）
+$('saveProfileSettings').onclick=()=>{S.myName=$('pfMyName').value.trim();S.partnerName=$('pfPartnerName').value.trim();S.anniv=$('pfAnniv').value;S.myBirth=$('pfMyBirth').value;S.partnerBirth=$('pfPartnerBirth').value;S.word=$('pfWord').value.trim();save();$('pfMsg').textContent='プロフィールを保存しました';showToast('プロフィールを保存しました')};
+// 招待リンク（つくる側）
+$('createInvite').onclick=()=>{createInvite()};
+// 招待リンクをコピー
+$('copyInvite').onclick=()=>{const link='https://ryoya0320.github.io/ai-video-editor/?invite='+(S.roomId||'').toUpperCase();if(!S.roomId){showToast('まず「招待リンクを作る」を押してね');return}if(navigator.clipboard)navigator.clipboard.writeText(link).then(()=>showToast('招待リンクをコピーしたよ'));else showToast(link)};
+// 参加する側：コードを1回入れるだけ
+$('joinRoom').onclick=()=>{joinRoom($('joinCode').value)};
+$('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('joinRoom').click()});
+$('unlink').onclick=()=>{stopSync();S.linked=false;S.linkedCode='';S.roomId='';save();$('linkMsg').textContent='連携を解除しました。同期も止めました'};
+// ---------- アカウント（ログイン） ----------
+$('authSignup').onclick=async()=>{if(!auth){showToast('ログイン機能が読み込めていません。ネットを確認してね');return}const em=$('authEmail').value.trim(),pw=$('authPass').value;if(!em||!pw){showToast('メールアドレスとパスワードを入れてね');return}try{await auth.createUserWithEmailAndPassword(em,pw);showToast('登録しました。ログインしました')}catch(e){authErrorToast(e)}};
+$('authLogin').onclick=async()=>{if(!auth){showToast('ログイン機能が読み込めていません。ネットを確認してね');return}const em=$('authEmail').value.trim(),pw=$('authPass').value;if(!em||!pw){showToast('メールアドレスとパスワードを入れてね');return}try{await auth.signInWithEmailAndPassword(em,pw);showToast('ログインしました')}catch(e){authErrorToast(e)}};
+$('authGoogle').onclick=async()=>{if(!auth||!window.firebase||!firebase.auth.GoogleAuthProvider){showToast('ログイン機能が読み込めていません。ネットを確認してね');return}const provider=new firebase.auth.GoogleAuthProvider();try{await auth.signInWithPopup(provider);showToast('Googleでログインしました')}catch(e){if(e&&e.code==='auth/popup-blocked'){try{await auth.signInWithRedirect(provider);return}catch(e2){authErrorToast(e2);return}}authErrorToast(e)}};
+$('authLogout').onclick=async()=>{if(!auth)return;try{await auth.signOut();stopSync();showToast('ログアウトしました')}catch(e){showToast('ログアウトできませんでした')}};
 // export/import
 $('exportData').onclick=()=>{const t=JSON.stringify(S);if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>$('ioMsg').textContent='共有データをコピーしました。相手に送ってね');else $('ioMsg').textContent=t};
 $('downloadData').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='couple-data.json';a.click()};
-$('importData').onclick=()=>{try{const d=JSON.parse($('importText').value.trim());if(!d||typeof d!=='object')throw 0;S=d;if(!S.code)S.code=makeCode();save();$('ioMsg').textContent='読み込みました💕 ふたりのデータがそろいました'}catch(e){$('ioMsg').textContent='読み込めませんでした。コピーしたテキストが正しいか確認してね'}};
+$('importData').onclick=()=>{try{const d=JSON.parse($('importText').value.trim());if(!d||typeof d!=='object')throw 0;S=d;if(!S.code)S.code=makeCode();if(!S.roomId&&S.linked&&S.linkedCode)S.roomId=String(S.linkedCode).trim().toLowerCase();save();$('ioMsg').textContent='読み込みました💕 ふたりのデータがそろいました'}catch(e){$('ioMsg').textContent='読み込めませんでした。コピーしたテキストが正しいか確認してね'}};
 // sample / reset
-$('sampleData').onclick=()=>{S.myName='あなた';S.partnerName='パートナー';S.anniv='2025-11-30';S.myBirth='2000-04-01';S.partnerBirth='2000-05-02';S.linked=true;S.love=42;S.word='今日もありがとう、大好きだよ';S.messages=[{id:uid(),who:'partner',text:'おはよう☀️ 今日はデート楽しみだね',date:todayStr()},{id:uid(),who:'me',text:'おはよう！楽しみ💕',date:todayStr()}];S.events=[{id:uid(),date:todayStr(),title:'カフェデート',kind:'デート'}];S.diary=[{id:uid(),date:todayStr(),title:'はじめてのカフェ',mood:'😊 楽しかった',body:'ふたりでケーキを食べた。とても幸せだった。'}];S.todos=[{id:uid(),text:'牛乳を買う',who:'あなた',done:false}];S.bucket=[{id:uid(),text:'海に行きたい',done:false}];S.annis=[{id:uid(),name:'付き合った日',date:'2025-11-30'}];save();alert('サンプルを入れました')};
+$('sampleData').onclick=()=>{S.myName='あなた';S.partnerName='パートナー';S.anniv='2025-11-30';S.roomId=S.roomId||makeCode().toLowerCase();S.myBirth='2000-04-01';S.partnerBirth='2000-05-02';S.linked=true;S.love=42;S.word='今日もありがとう、大好きだよ';S.messages=[{id:uid(),who:'partner',text:'おはよう☀️ 今日はデート楽しみだね',date:todayStr()},{id:uid(),who:'me',text:'おはよう！楽しみ💕',date:todayStr()}];S.events=[{id:uid(),date:todayStr(),title:'カフェデート',kind:'デート'}];S.diary=[{id:uid(),date:todayStr(),title:'はじめてのカフェ',mood:'😊 楽しかった',body:'ふたりでケーキを食べた。とても幸せだった。'}];S.todos=[{id:uid(),text:'牛乳を買う',who:'あなた',done:false}];S.bucket=[{id:uid(),text:'海に行きたい',done:false}];S.annis=[{id:uid(),name:'付き合った日',date:'2025-11-30'}];save();alert('サンプルを入れました')};
 $('resetData').onclick=()=>{if(confirm('本当にすべてのデータを消しますか？')){localStorage.removeItem(KEY);location.reload()}};
 
 // ---------- Pet: もちたま (original) ----------
@@ -362,14 +444,16 @@ function checkReminders(){
     saveLocal();
   }
 }
-function renderAll(){renderHome();renderChat();renderCal();renderDiary();renderAlbum();renderTodos();renderQ();renderLetters();renderAnnis();renderIdeas();renderPet();renderMoodChart();renderNotifCenter();renderBadge()}
+function renderAll(){renderHome();renderChat();renderCal();renderDiary();renderAlbum();renderTodos();renderQ();renderLetters();renderAnnis();renderIdeas();renderPet();renderMoodChart();renderNotifCenter();renderBadge();renderProfileSettings();updateAuthUI()}
 $('diaryDate').value=todayStr();$('evDate').value=todayStr();
 if($('notifPerm'))$('notifPerm').onclick=()=>{if(!('Notification' in window)){alert('このブラウザは通知に対応していません');return}Notification.requestPermission().then(p=>{renderNotifCenter();if(p==='granted')showToast('通知をオンにしたよ');else showToast('通知が許可されなかったよ')})};
 if($('notifMsg'))$('notifMsg').onchange=e=>{S.notif.msg=e.target.checked;saveLocal()};
 if($('notifDaily'))$('notifDaily').onchange=e=>{S.notif.daily=e.target.checked;saveLocal()};
 if($('notifAnni'))$('notifAnni').onchange=e=>{S.notif.anni=e.target.checked;saveLocal()};
 if($('futariTime'))$('futariTime').onchange=e=>{S.futariTime=e.target.value||'21:00';saveLocal();renderQ();showToast('ふたりタイムを'+S.futariTime+'にしたよ')};
-if($('syncNow'))$('syncNow').onclick=()=>{if(!S.linked){showToast('まずカップルコードで連携してね');return}if(!firebaseReady){showToast('Firebaseに接続できません。この端末だけで使えます');return}pushToFirestore().then(()=>{showToast('同期しました ✓');startSync()}).catch(()=>showToast('同期できませんでした。ネットを確認してね'))};
+if($('syncNow'))$('syncNow').onclick=()=>{if(!S.linked){showToast('まず招待リンクかコードで連携してね');return}if(!auth||!auth.currentUser){showToast('同期するにはログインしてね');return}if(!firebaseReady){showToast('Firebaseに接続できません。この端末だけで使えます');return}pushToFirestore().then(()=>{showToast('同期しました ✓');startSync()}).catch(()=>showToast('同期できませんでした。ネットを確認してね'))};
+applyInviteFromUrl();
 checkReminders();setInterval(checkReminders,60000);
 renderAll();
+if(inviteJoined)showToast('連携しました💕');
 if(S.linked)startSync();else setSyncStatus('オフライン（この端末だけに保存）');
