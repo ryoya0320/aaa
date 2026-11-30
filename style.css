@@ -1,71 +1,49 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow-x: hidden; }
 body {
   font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
-  background: #0b1220; color: #f1f5f9; min-height: 100vh;
-  display: flex; flex-direction: column; align-items: center; padding: 10px;
+  background: #0b1220; color: #f1f5f9;
+  display: flex; flex-direction: column; align-items: center;
 }
-h1 { font-size: 20px; margin: 6px 0 8px; text-align: center; }
-h1 .blue { color: #38bdf8; }
-h1 .red { color: #f87171; }
-#hud {
-  width: min(960px, 100%); display: flex; flex-wrap: wrap; gap: 8px;
-  align-items: center; justify-content: space-between; margin-bottom: 8px;
-}
-#scoreboard {
-  font-size: 22px; font-weight: bold; background: #111827;
-  border: 1px solid #334155; border-radius: 10px; padding: 6px 14px;
-  display: flex; gap: 10px; align-items: center;
-}
-#scoreboard .b { color: #38bdf8; }
-#scoreboard .r { color: #f87171; }
-#timer { font-variant-numeric: tabular-nums; }
+#game-wrap { width: 100%; max-width: 960px; padding: 8px; }
+#canvas-holder { position: relative; width: 100%; height: 62vh; min-height: 320px; border-radius: 12px; overflow: hidden; border: 2px solid #14532d; background: #15803d; }
+#canvas-holder canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; }
+#hud { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 8px 0; }
+#scoreboard { font-size: 20px; font-weight: bold; background: #111827; border: 1px solid #334155; border-radius: 10px; padding: 6px 14px; display: flex; gap: 10px; align-items: center; }
+#scoreboard .blue { color: #38bdf8; }
+#scoreboard .red { color: #f87171; }
+#timer { font-size: 20px; font-weight: bold; font-variant-numeric: tabular-nums; background: #111827; border: 1px solid #334155; border-radius: 10px; padding: 6px 12px; }
 #possession { font-size: 14px; background: #111827; border: 1px solid #334155; border-radius: 10px; padding: 6px 10px; }
-#possession .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #38bdf8; margin-right: 6px; vertical-align: middle; }
-#powerWrap { flex: 1; min-width: 140px; max-width: 260px; }
-#powerWrap label { font-size: 12px; color: #94a3b8; }
-#powerBarOuter { height: 14px; background: #1e293b; border-radius: 7px; overflow: hidden; border: 1px solid #334155; }
-#powerBar { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #eab308, #ef4444); transition: width 0.05s linear; }
-#controlsTop { display: flex; gap: 8px; flex-wrap: wrap; }
-button, select {
-  font-size: 15px; padding: 8px 12px; border-radius: 8px; border: 1px solid #334155;
-  background: #1e293b; color: #f1f5f9; cursor: pointer;
-}
-button:hover { background: #334155; }
-button.primary { background: #2563eb; border-color: #2563eb; font-weight: bold; }
-button.primary:hover { background: #1d4ed8; }
-#gameWrap { position: relative; width: min(960px, 100%); }
-canvas {
-  width: 100%; height: auto; display: block; background: #15803d;
-  border-radius: 12px; border: 2px solid #14532d; touch-action: none;
-}
+#power-wrap { margin: 4px 0 8px; }
+#power-label { font-size: 12px; color: #94a3b8; margin-bottom: 2px; }
+#power-bar { height: 14px; background: #1e293b; border-radius: 7px; overflow: hidden; border: 1px solid #334155; }
+#power-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #eab308, #ef4444); }
 #message {
-  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
-  font-size: clamp(24px, 6vw, 48px); font-weight: bold; color: #fff;
-  text-shadow: 0 3px 12px rgba(0,0,0,0.8); text-align: center; pointer-events: none;
-  display: none; white-space: pre-line; line-height: 1.3;
+  position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%);
+  font-size: clamp(26px, 7vw, 48px); font-weight: bold; color: #fff;
+  text-shadow: 0 3px 12px rgba(0,0,0,0.85); text-align: center; pointer-events: none;
+  display: none; white-space: pre-line; line-height: 1.3; z-index: 5;
 }
-#startOverlay {
-  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px;
-  align-items: center; justify-content: center; background: rgba(2, 6, 23, 0.78);
-  border-radius: 12px; text-align: center; padding: 16px;
-}
-#startOverlay p { font-size: 15px; line-height: 1.7; color: #e2e8f0; }
-#help { width: min(960px, 100%); margin-top: 10px; font-size: 14px; line-height: 1.8; color: #cbd5e1; background: #111827; border-radius: 10px; padding: 12px 14px; }
-#help b { color: #fff; }
-/* タッチ操作 */
-#touchControls { display: none; width: min(960px, 100%); margin-top: 10px; justify-content: space-between; align-items: flex-end; }
+#controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+#controls label { font-size: 14px; }
+button, select { font-size: 15px; padding: 8px 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f1f5f9; cursor: pointer; }
+button:hover { background: #334155; }
+#startBtn { background: #2563eb; border-color: #2563eb; font-weight: bold; }
+#touch-controls { display: none; width: 100%; margin-top: 10px; justify-content: space-between; align-items: flex-end; }
 #joystick { width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.35); position: relative; touch-action: none; }
-#joyKnob { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,0.65); position: absolute; left: 37px; top: 37px; }
-#touchButtons { display: flex; gap: 10px; align-items: flex-end; }
-#touchButtons button { width: 72px; height: 72px; border-radius: 50%; font-size: 15px; font-weight: bold; padding: 0; }
-#btnShoot { background: #dc2626; border-color: #dc2626; width: 84px !important; height: 84px !important; }
-#btnPass { background: #2563eb; border-color: #2563eb; }
-#btnSprint { background: #059669; border-color: #059669; }
+#stick { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,0.65); position: absolute; left: 37px; top: 37px; }
+#buttons { display: flex; gap: 10px; align-items: flex-end; }
+#buttons button { width: 76px; height: 76px; border-radius: 50%; font-size: 15px; font-weight: bold; padding: 0; }
+#shootBtn { background: #dc2626; border-color: #dc2626; width: 88px; height: 88px; }
+#passBtn { background: #2563eb; border-color: #2563eb; }
+#sprintBtn { background: #059669; border-color: #059669; }
+#help { font-size: 14px; line-height: 1.8; color: #cbd5e1; background: #111827; border-radius: 10px; padding: 12px 14px; margin-top: 10px; }
+#status { font-size: 13px; color: #f87171; margin-top: 8px; min-height: 18px; }
 @media (pointer: coarse) {
-  #touchControls { display: flex; }
+  #touch-controls { display: flex; }
   #help { display: none; }
+  #canvas-holder { height: 52vh; }
 }
 @media (max-width: 640px) {
-  h1 { font-size: 17px; }
-  #scoreboard { font-size: 18px; padding: 5px 10px; }
+  #scoreboard, #timer { font-size: 17px; padding: 5px 10px; }
 }

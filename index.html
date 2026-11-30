@@ -3,25 +3,33 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>サッカーゲーム - レインボーFC vs ディノFC</title>
+<title>3Dサッカーゲーム - レインボーFC vs ディノFC</title>
 <link rel="stylesheet" href="style.css">
+<!-- Three.js r152: グローバル THREE が使える最後の世代のビルド (r160で three.min.js は削除された) -->
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
 </head>
 <body>
-<h1>⚽ サッカーゲーム<br><span class="blue">レインボーFC</span> vs <span class="red">ディノFC</span></h1>
+<div id="game-wrap">
+  <div id="canvas-holder"></div>
 
-<div id="hud">
-  <div id="scoreboard">
-    <span class="b">レインボーFC</span>
-    <span id="score">0 - 0</span>
-    <span class="r">ディノFC</span>
-    <span id="timer">2:00</span>
+  <div id="hud">
+    <div id="scoreboard">
+      <span class="team blue">レインボーFC</span>
+      <span id="score">0 - 0</span>
+      <span class="team red">ディノFC</span>
+    </div>
+    <div id="timer">2:00</div>
+    <div id="possession">ボール：レインボーFC</div>
   </div>
-  <div id="possession"><span class="dot" id="possDot"></span><span id="possText">ボール：レインボーFC</span></div>
-  <div id="powerWrap">
-    <label>シュートパワー（Space長押し）</label>
-    <div id="powerBarOuter"><div id="powerBar"></div></div>
+
+  <div id="power-wrap">
+    <div id="power-label">シュートパワー</div>
+    <div id="power-bar"><div id="power-fill"></div></div>
   </div>
-  <div id="controlsTop">
+
+  <div id="message">キックオフ！</div>
+
+  <div id="controls">
     <label>試合時間
       <select id="matchLength">
         <option value="60">1分</option>
@@ -36,44 +44,26 @@
         <option value="hard">つよい</option>
       </select>
     </label>
-    <button id="pauseBtn">⏸ 一時停止</button>
-    <button id="restartBtn">🔄 はじめから</button>
+    <button id="startBtn" type="button">試合スタート</button>
+    <button id="pauseBtn" type="button">一時停止</button>
+    <button id="restartBtn" type="button">はじめから</button>
   </div>
-</div>
 
-<div id="gameWrap">
-  <canvas id="game" width="960" height="600"></canvas>
-  <div id="message"></div>
-  <div id="startOverlay">
-    <p><b>レインボーFC（青・あなた）</b> vs <b>ディノFC（赤・CPU）</b><br>
-    5人制サッカーです。ボールを奪って、右のゴールに決めよう！<br>
-    （前半・後半はありません。選んだ時間で1本勝負です）</p>
-    <button id="startBtn" class="primary">▶ キックオフ！</button>
-    <p>PC：WASD / 矢印キーで移動・Spaceでシュート（長押しでパワー）<br>
-    Xでパス・Shiftでダッシュ<br>
-    iPhone：左のスティックで移動・右のボタンで操作</p>
+  <div id="touch-controls">
+    <div id="joystick"><div id="stick"></div></div>
+    <div id="buttons">
+      <button id="passBtn" type="button">パス</button>
+      <button id="shootBtn" type="button">シュート</button>
+      <button id="sprintBtn" type="button">ダッシュ</button>
+    </div>
   </div>
-</div>
 
-<div id="touchControls">
-  <div id="joystick"><div id="joyKnob"></div></div>
-  <div id="touchButtons">
-    <button id="btnSprint">ダッシュ</button>
-    <button id="btnPass">パス</button>
-    <button id="btnShoot">シュート</button>
-  </div>
+  <p id="help">
+    操作：WASD / 矢印キーで移動、Space長押しでシュートため→離して打つ、Xでパス、Shiftでダッシュ。<br>
+    スマホ：左のスティックで移動、右のボタンでパス / シュート / ダッシュ。シュートは長押しでためるよ。
+  </p>
+  <p id="status"></p>
 </div>
-
-<div id="help">
-  <b>遊び方</b><br>
-  ・<b>移動</b>：WASD / 矢印キー（iPhoneは左スティック）。操作する選手は黄色い輪で表示されます。守るときはボールに一番近い選手に自動で切り替わります。<br>
-  ・<b>シュート</b>：Spaceを長押しするとパワーがたまります。離すと右のゴールへシュート！ 上下キーを押しながら撃つとコースを変えられます。<br>
-  ・<b>パス</b>：Xキー。向いている方向に一番近い味方へパスします。パスを受けると操作選手が切り替わります。<br>
-  ・<b>ダッシュ</b>：Shiftキー（長押し）。速く走れますが、ボールを持っていると少しだけ遅くなります。<br>
-  ・ゴールが決まるとキックオフから再開します。時間切れで試合終了です。<br>
-  ※このゲームは完全オリジナルです。実在のクラブ・選手・大会とは関係ありません。
-</div>
-
 <script src="game.js"></script>
 </body>
 </html>
