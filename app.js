@@ -6,7 +6,19 @@ function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2
 function makeCode(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=c[Math.floor(Math.random()*c.length)];return s}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}}
 function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll()}
-let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',love:20,moodMe:'',moodPartner:'',word:'',view:'あなた',messages:[],events:[],diary:[],album:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0};
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function saveAsync(){const run=()=>saveLocal();if(window.requestIdleCallback){try{requestIdleCallback(run,{timeout:500});return}catch(e){}}setTimeout(run,0)}
+let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',love:20,moodMe:'',moodPartner:'',word:'',view:'あなた',messages:[],events:[],diary:[],album:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
+// Migration for data saved by earlier versions
+if(!S.futariTime)S.futariTime='21:00';
+if(!S.notif)S.notif={msg:true,daily:true,anni:true};
+if(!S.pet)S.pet={xp:0,pebbles:0,decor:[]};
+if(!S.moodLog)S.moodLog=[];
+if(!S.notifLog)S.notifLog=[];
+if(typeof S.unreadChat!=='number')S.unreadChat=0;
+if(!S.lastDailyNotified)S.lastDailyNotified='';
+if(!S.lastAnniNotified)S.lastAnniNotified='';
+if(!S.qDate)S.qDate='';
 if(!S.code)S.code=makeCode();
 const QUESTIONS=['初めて会ったとき、相手の第一印象は？','相手の好きなところを3つ教えて','ふたりで行きたい場所はどこ？','理想の休日の過ごし方は？','相手に直してほしいことはある？','一番の思い出は？','相手の料理で一番好きなのは？','10年後、ふたりはどうなっていたい？','相手のどんなところにキュンとした？','最近、相手にありがとうと思ったことは？','ふたりのルールを作るなら何？','相手の誕生日にしたいことは？','一緒にやってみたい趣味は？','相手の寝顔を見たことはある？','けんかしたとき、どう仲直りしたい？','相手の笑顔が一番好きな瞬間は？','ふたりで挑戦したいことは？','相手のことを一番に思い出すものは？','デートで一番楽しかったのは？','相手にサプライズするなら何？','ふたりの記念日にしたいことは？','相手の意外な一面は？','一緒に住むならどんな家がいい？','相手の手料理、点数をつけるなら？','ふたりで見たい映画は？','相手の声で好きな言葉は？','最近のふたりのニュースは？','相手と過ごす一番幸せな時間は？','ふたりの将来の夢は？','相手に今伝えたいことは？','初めてのデート、覚えてる？','相手のどんなところを尊敬してる？'];
 const IDEAS={ '☕ カフェ':['おしゃれなカフェでケーキを食べる','カフェで読書デート','カフェ巡りスタンプラリー'], '🎬 映画':['話題の映画を観る','おうち映画館（ポップコーン付き）','昔の名作を観る'], '🌿 おでかけ':['公園でピクニック','水族館に行く','夜景を見に行く'], '🏠 おうちデート':['一緒に料理を作る','ボードゲームをする','お互いの好きな曲をかけ合う'], '✈️ 旅行':['日帰り温泉','海に行く','紅葉を見に行く'], '🎨 体験':['陶芸体験','写真を撮りに行く','パン作り体験'] };
@@ -15,7 +27,7 @@ function daysBetween(a,b){return Math.floor((new Date(b)-new Date(a))/86400000)}
 function nextOccur(dateStr){if(!dateStr)return null;const now=new Date();const d=new Date(dateStr);let n=new Date(now.getFullYear(),d.getMonth(),d.getDate());if(n<new Date(now.toDateString()))n.setFullYear(n.getFullYear()+1);return n}
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 // navigation
-document.querySelectorAll('.bottomnav button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.bottomnav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));$('page-'+b.dataset.page).classList.add('active');window.scrollTo(0,0)}));
+document.querySelectorAll('.bottomnav button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.bottomnav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));$('page-'+b.dataset.page).classList.add('active');if(b.dataset.page==='chat'){S.unreadChat=0;saveLocal();renderBadge()}window.scrollTo(0,0)}));
 // home
 function renderHome(){
   $('coupleNames').textContent=(S.myName||'あなた')+' 💕 '+(S.partnerName||'パートナー');
@@ -34,23 +46,24 @@ function renderHome(){
   $('myCode').textContent=S.code;
   $('myName').value=S.myName;$('partnerName').value=S.partnerName;$('annivDate').value=S.anniv;$('myBirth').value=S.myBirth;$('partnerBirth').value=S.partnerBirth;
 }
-$('sendHeart').onclick=()=>{S.love=Math.min(100,S.love+1);save()};
+$('sendHeart').onclick=()=>{S.love=Math.min(100,S.love+1);addPetXp(1,1);save()};
 $('sendHeartPartner').onclick=()=>{S.love=Math.min(100,S.love+1);save();alert('パートナーからハートが届きました💗')};
-$('saveMood').onclick=()=>{S.moodMe=$('moodMe').value;S.moodPartner=$('moodPartner').value;save()};
+$('saveMood').onclick=()=>{S.moodMe=$('moodMe').value;S.moodPartner=$('moodPartner').value;S.moodLog.push({date:todayStr(),who:'あなた',mood:S.moodMe},{date:todayStr(),who:'パートナー',mood:S.moodPartner});addPetXp(2,1);save()};
 $('saveWord').onclick=()=>{S.word=$('dailyWord').value.trim();save()};
 $('viewToggle').onclick=()=>{S.view=S.view==='あなた'?'パートナー':'あなた';$('viewToggle').textContent=S.view+'表示';save()};
 // chat
 function renderChat(){
   const box=$('chatBox');let last='';
   box.innerHTML=S.messages.map(m=>{const d=m.date||todayStr();const head=d!==last?(last=d,'<div class="center muted">'+d+'</div>'):'';
-    return head+'<div class="msg '+(m.who==='me'?'me':'partner')+'">'+esc(m.text)+'<div style="font-size:11px;opacity:.8">'+(m.who==='me'?'あなた':'パートナー')+'・既読 <button class="small" style="background:none;color:inherit;padding:0" onclick="delMsg(\''+m.id+'\')">削除</button></div></div>'}).join('');
+    return head+'<div class="msg '+(m.who==='me'?'me':'partner')+'">'+esc(m.text)+'<div class="meta">'+(m.who==='me'?'あなた':'パートナー')+'・既読 <button onclick="delMsg(\''+m.id+'\')">削除</button></div></div>'}).join('');
   box.scrollTop=box.scrollHeight;
 }
 window.delMsg=id=>{S.messages=S.messages.filter(m=>m.id!==id);save()};
-$('sendChat').onclick=()=>{const t=$('chatInput').value.trim();if(!t)return;S.messages.push({id:uid(),who:S.view==='あなた'?'me':'partner',text:t,date:todayStr()});$('chatInput').value='';save()};
+$('sendChat').onclick=()=>{const t=$('chatInput').value.trim();if(!t)return;const who=S.view==='あなた'?'me':'partner';S.messages.push({id:uid(),who,text:t,date:todayStr()});$('chatInput').value='';renderChat();saveAsync();if(who==='partner')onPartnerMessage(t)};
+function onPartnerMessage(t){if(S.notif&&S.notif.msg){showNotif('パートナーからのメッセージ',t);if(!$('page-chat').classList.contains('active')){S.unreadChat=(S.unreadChat||0)+1;saveLocal();renderBadge()}}}
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('sendChat').click()});
 $('stamps').innerHTML=STAMPS.map(s=>'<button onclick="sendStamp(\''+s+'\')">'+s+'</button>').join('');
-window.sendStamp=s=>{S.messages.push({id:uid(),who:S.view==='あなた'?'me':'partner',text:s,date:todayStr()});save()};
+window.sendStamp=s=>{const who=S.view==='あなた'?'me':'partner';S.messages.push({id:uid(),who,text:s,date:todayStr()});renderChat();saveAsync();addPetXp(1,0);if(who==='partner')onPartnerMessage(s)};
 // calendar
 let calMonth=new Date();calMonth.setDate(1);
 function renderCal(){
@@ -74,7 +87,7 @@ function renderDiary(){
 }
 window.delDiary=id=>{S.diary=S.diary.filter(d=>d.id!==id);save()};
 window.editDiary=id=>{const d=S.diary.find(x=>x.id===id);if(!d)return;const t=prompt('タイトル',d.title);if(t!==null)d.title=t;const b=prompt('本文',d.body);if(b!==null)d.body=b;save()};
-$('saveDiary').onclick=()=>{const t=$('diaryTitle').value.trim(),b=$('diaryBody').value.trim();if(!t&&!b){alert('タイトルか本文を書いてね');return}S.diary.push({id:uid(),date:$('diaryDate').value||todayStr(),title:t||'無題',mood:$('diaryMood').value,body:b});$('diaryTitle').value='';$('diaryBody').value='';save()};
+$('saveDiary').onclick=()=>{const t=$('diaryTitle').value.trim(),b=$('diaryBody').value.trim();if(!t&&!b){alert('タイトルか本文を書いてね');return}S.diary.push({id:uid(),date:$('diaryDate').value||todayStr(),title:t||'無題',mood:$('diaryMood').value,body:b});$('diaryTitle').value='';$('diaryBody').value='';addPetXp(3,2);save()};
 $('diarySearch').addEventListener('input',renderDiary);
 // album
 function renderAlbum(){
@@ -94,12 +107,19 @@ window.delBucket=id=>{S.bucket=S.bucket.filter(x=>x.id!==id);save()};
 $('addTodo').onclick=()=>{const t=$('todoText').value.trim();if(!t)return;S.todos.push({id:uid(),text:t,who:$('todoWho').value,done:false});$('todoText').value='';save()};
 $('addBucket').onclick=()=>{const t=$('bucketText').value.trim();if(!t)return;S.bucket.push({id:uid(),text:t,done:false});$('bucketText').value='';save()};
 // questions
+function isQUnlocked(){const now=new Date();const [h,m]=(S.futariTime||'21:00').split(':').map(Number);const unlock=new Date(now);unlock.setHours(h,m,0,0);return now>=unlock}
 function renderQ(){
-  $('qText').textContent='Q. '+QUESTIONS[S.qIndex%QUESTIONS.length];
+  const unlocked=isQUnlocked();
+  const lockEl=$('qLock');
+  if(lockEl)lockEl.textContent=unlocked?'':'ふたりタイム（'+(S.futariTime||'21:00')+'）になったら、今日の質問が開くよ。';
+  if($('qText'))$('qText').textContent=unlocked?('Q. '+QUESTIONS[S.qIndex%QUESTIONS.length]):'Q. ？？？（ふたりタイムまでお楽しみに）';
+  if($('qAnswer'))$('qAnswer').disabled=!unlocked;
+  if($('saveQ'))$('saveQ').disabled=!unlocked;
+  if($('nextQ'))$('nextQ').disabled=!unlocked;
   $('qHistory').innerHTML=S.answers.slice().reverse().map(a=>'<div class="item"><b>'+esc(a.q)+'</b><div>あなた：'+esc(a.a)+'</div><div class="muted">'+a.date+'</div></div>').join('')||'<p class="muted">回答はまだありません</p>';
 }
 $('nextQ').onclick=()=>{S.qIndex=(S.qIndex+1)%QUESTIONS.length;save()};
-$('saveQ').onclick=()=>{const a=$('qAnswer').value.trim();if(!a)return;S.answers.push({q:QUESTIONS[S.qIndex%QUESTIONS.length],a,date:todayStr()});$('qAnswer').value='';save()};
+$('saveQ').onclick=()=>{if(!isQUnlocked())return;const a=$('qAnswer').value.trim();if(!a)return;S.answers.push({q:QUESTIONS[S.qIndex%QUESTIONS.length],a,date:todayStr()});$('qAnswer').value='';addPetXp(5,5);showToast('回答したよ！ もちたまが成長したよ');save()};
 // letters
 function renderLetters(){
   const now=todayStr();
@@ -134,6 +154,88 @@ $('importData').onclick=()=>{try{const d=JSON.parse($('importText').value.trim()
 // sample / reset
 $('sampleData').onclick=()=>{S.myName='あなた';S.partnerName='パートナー';S.anniv='2025-11-30';S.myBirth='2000-04-01';S.partnerBirth='2000-05-02';S.linked=true;S.love=42;S.word='今日もありがとう、大好きだよ';S.messages=[{id:uid(),who:'partner',text:'おはよう☀️ 今日はデート楽しみだね',date:todayStr()},{id:uid(),who:'me',text:'おはよう！楽しみ💕',date:todayStr()}];S.events=[{id:uid(),date:todayStr(),title:'カフェデート',kind:'デート'}];S.diary=[{id:uid(),date:todayStr(),title:'はじめてのカフェ',mood:'😊 楽しかった',body:'ふたりでケーキを食べた。とても幸せだった。'}];S.todos=[{id:uid(),text:'牛乳を買う',who:'あなた',done:false}];S.bucket=[{id:uid(),text:'海に行きたい',done:false}];S.annis=[{id:uid(),name:'付き合った日',date:'2025-11-30'}];save();alert('サンプルを入れました')};
 $('resetData').onclick=()=>{if(confirm('本当にすべてのデータを消しますか？')){localStorage.removeItem(KEY);location.reload()}};
-function renderAll(){renderHome();renderChat();renderCal();renderDiary();renderAlbum();renderTodos();renderQ();renderLetters();renderAnnis();renderIdeas()}
+
+// ---------- Pet: もちたま (original) ----------
+const SHOP_ITEMS=[
+ {id:'flower',name:'お花',cost:5,icon:'🌸'},
+ {id:'star',name:'星',cost:8,icon:'⭐'},
+ {id:'heart',name:'ハート',cost:10,icon:'💗'},
+ {id:'tree',name:'木',cost:15,icon:'🌱'},
+ {id:'rainbow',name:'にじ',cost:20,icon:'🌈'},
+];
+function petStage(xp){if(xp>=60)return'キラキラ';if(xp>=30)return'にっこり';if(xp>=10)return'もち';return'たまご'}
+function addPetXp(xp,pebbles){S.pet.xp+=xp;S.pet.pebbles+=pebbles}
+function renderPet(){
+  const st=$('petStage');if(!st)return;
+  st.textContent=petStage(S.pet.xp);
+  $('petXp').textContent=S.pet.xp;$('petPebbles').textContent=S.pet.pebbles;
+  const sp=$('petSparkles');if(sp)sp.style.display=S.pet.xp>=60?'':'none';
+  const mouth=$('petMouth');if(mouth)mouth.setAttribute('d',S.pet.xp>=30?'M50 64 Q60 74 70 64':'M52 66 Q60 73 68 66');
+  const room=$('roomDecor');
+  room.innerHTML=S.pet.decor.map(id=>{const it=SHOP_ITEMS.find(x=>x.id===id);return it?'<span title="'+it.name+'">'+it.icon+'</span>':''}).join('')||'<span class="muted">まだ何もないよ。小石でかざろう。</span>';
+  $('petShop').innerHTML=SHOP_ITEMS.map(it=>{const owned=S.pet.decor.includes(it.id);return '<button class="'+(owned?'secondary':'')+'" onclick="buyDecor(\''+it.id+'\')">'+it.icon+' '+it.name+'（小石'+it.cost+'）'+(owned?'・もちもの':'')+'</button>'}).join('');
+}
+window.buyDecor=id=>{const it=SHOP_ITEMS.find(x=>x.id===id);if(!it)return;if(S.pet.decor.includes(id)){S.pet.decor=S.pet.decor.filter(x=>x!==id);save();return}if(S.pet.pebbles<it.cost){alert('小石が足りないよ。質問に答えたり、ハートを送るとたまるよ');return}S.pet.pebbles-=it.cost;S.pet.decor.push(id);save();showToast(it.name+'をかざったよ')};
+// ---------- Emotion tracker (this month) ----------
+function renderMoodChart(){
+  const el=$('moodChart');if(!el)return;
+  const now=new Date();const ym=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  const labels=['最高','いい感じ','ふつう','ちょっと疲れた','イライラ'];
+  const counts={};labels.forEach(l=>counts[l]=0);
+  (S.moodLog||[]).filter(m=>(m.date||'').slice(0,7)===ym).forEach(m=>{const key=labels.find(l=>(m.mood||'').includes(l));if(key)counts[key]++});
+  const max=Math.max(1,...Object.values(counts));
+  el.innerHTML=labels.map(l=>'<div class="mood-bar"><span class="lbl">'+l+'</span><div class="bar"><div style="width:'+Math.round(counts[l]/max*100)+'%"></div></div><span class="cnt">'+counts[l]+'</span></div>').join('');
+}
+// ---------- Notifications (local, browser-only) ----------
+function showToast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3000)}
+function renderBadge(){const b=$('chatBadge');if(!b)return;const n=S.unreadChat||0;b.textContent=n;b.classList.toggle('hidden',n<=0)}
+function renderNotifCenter(){
+  const el=$('notifCenter');if(!el)return;
+  el.innerHTML=(S.notifLog||[]).slice().reverse().slice(0,20).map(n=>'<div class="item"><b>'+esc(n.title)+'</b><div>'+esc(n.body)+'</div><div class="muted">'+esc(n.time||'')+'</div></div>').join('')||'<p class="muted">通知はまだありません</p>';
+  const st=$('notifState');if(st)st.textContent=('Notification' in window)?('通知の許可：'+Notification.permission):'このブラウザは通知に対応していません';
+  if($('notifMsg'))$('notifMsg').checked=!!(S.notif&&S.notif.msg);
+  if($('notifDaily'))$('notifDaily').checked=!!(S.notif&&S.notif.daily);
+  if($('notifAnni'))$('notifAnni').checked=!!(S.notif&&S.notif.anni);
+  if($('futariTime'))$('futariTime').value=S.futariTime||'21:00';
+}
+function pushNotifLog(title,body){
+  S.notifLog=S.notifLog||[];S.notifLog.push({title,body,time:new Date().toLocaleString('ja-JP')});
+  if(S.notifLog.length>20)S.notifLog=S.notifLog.slice(-20);
+}
+function showNotif(title,body){
+  pushNotifLog(title,body);saveLocal();renderNotifCenter();showToast(title+'：'+body);
+  if(('Notification' in window)&&Notification.permission==='granted'){
+    try{new Notification(title,{body,icon:'icon-192.png'})}catch(e){}
+  }
+}
+function checkReminders(){
+  const now=new Date();const hh=String(now.getHours()).padStart(2,'0'),mm=String(now.getMinutes()).padStart(2,'0');
+  const today=todayStr();
+  // Daily question at futari time
+  if(S.notif&&S.notif.daily&&(S.futariTime||'21:00')===hh+':'+mm&&S.lastDailyNotified!==today){
+    S.lastDailyNotified=today;saveLocal();
+    showNotif('ふたりタイム','今日の質問が届いたよ。ふたりで答えてみよう');
+  }
+  // Anniversary / birthday: once a day
+  if(S.notif&&S.notif.anni&&S.lastAnniNotified!==today){
+    S.lastAnniNotified=today;
+    const targets=[];
+    if(S.anniv)targets.push({name:'付き合った日',date:S.anniv});
+    (S.annis||[]).forEach(a=>targets.push(a));
+    if(S.myBirth)targets.push({name:'あなたの誕生日',date:S.myBirth});
+    if(S.partnerBirth)targets.push({name:'パートナーの誕生日',date:S.partnerBirth});
+    targets.forEach(t=>{const n=nextOccur(t.date);if(!n)return;const diff=Math.ceil((n-new Date())/86400000);
+      if(diff===0)showNotif('今日は'+t.name,'今日は'+t.name+'だよ。お祝いしよう');
+      else if(diff===1)showNotif('明日は'+t.name,'明日は'+t.name+'だよ。準備はいい？')});
+    saveLocal();
+  }
+}
+function renderAll(){renderHome();renderChat();renderCal();renderDiary();renderAlbum();renderTodos();renderQ();renderLetters();renderAnnis();renderIdeas();renderPet();renderMoodChart();renderNotifCenter();renderBadge()}
 $('diaryDate').value=todayStr();$('evDate').value=todayStr();
+if($('notifPerm'))$('notifPerm').onclick=()=>{if(!('Notification' in window)){alert('このブラウザは通知に対応していません');return}Notification.requestPermission().then(p=>{renderNotifCenter();if(p==='granted')showToast('通知をオンにしたよ');else showToast('通知が許可されなかったよ')})};
+if($('notifMsg'))$('notifMsg').onchange=e=>{S.notif.msg=e.target.checked;saveLocal()};
+if($('notifDaily'))$('notifDaily').onchange=e=>{S.notif.daily=e.target.checked;saveLocal()};
+if($('notifAnni'))$('notifAnni').onchange=e=>{S.notif.anni=e.target.checked;saveLocal()};
+if($('futariTime'))$('futariTime').onchange=e=>{S.futariTime=e.target.value||'21:00';saveLocal();renderQ();showToast('ふたりタイムを'+S.futariTime+'にしたよ')};
+checkReminders();setInterval(checkReminders,60000);
 renderAll();

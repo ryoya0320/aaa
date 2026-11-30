@@ -1,30 +1,42 @@
-*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:#fff5f6;color:#4a2c35;padding-bottom:80px}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:#fff5f6;color:#4a2c35;padding-bottom:calc(84px + env(safe-area-inset-bottom));touch-action:manipulation}
 header{background:linear-gradient(135deg,#ff8fab,#ffb3c6);color:#fff;padding:18px 16px 14px;text-align:center}
-header h1{margin:0;font-size:22px}header p{margin:4px 0 0;font-size:13px;opacity:.95}
+header h1{margin:0;font-size:22px;display:flex;align-items:center;justify-content:center;gap:6px}
+header h1 .logo-mark{width:44px;height:18px}
+header p{margin:4px 0 0;font-size:13px;opacity:.95}
 main{max-width:640px;margin:0 auto;padding:14px}
 .page{display:none}.page.active{display:block}
 .card{background:#fff;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 10px rgba(255,143,171,.18)}
 h2{font-size:18px;margin:0 0 10px}h3{font-size:16px;margin:14px 0 8px}
-input,select,textarea{width:100%;padding:11px;border:1.5px solid #ffd6de;border-radius:12px;font-size:15px;margin:5px 0;background:#fff}
+/* iOS zoom prevention: every focusable control is 16px or larger */
+input,select,textarea{width:100%;padding:11px;border:1.5px solid #ffd6de;border-radius:12px;font-size:16px;margin:5px 0;background:#fff}
 textarea{min-height:80px;resize:vertical}
-button{border:none;border-radius:999px;padding:11px 18px;font-size:15px;font-weight:700;cursor:pointer;background:#ff5d8f;color:#fff;margin:4px 4px 4px 0}
+button{border:none;border-radius:999px;padding:11px 18px;font-size:16px;font-weight:700;cursor:pointer;background:#ff5d8f;color:#fff;margin:4px 4px 4px 0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button.secondary{background:#fff;color:#ff5d8f;border:1.5px solid #ff8fab}
-button.small{padding:7px 12px;font-size:13px}
+button.small{padding:7px 12px;font-size:16px}
 button.danger{background:#fff;color:#c0392b;border:1.5px solid #e74c3c}
+a{touch-action:manipulation}
 .big{font-size:32px;font-weight:800;color:#ff5d8f;text-align:center}
 .center{text-align:center}.muted{color:#8a6d75;font-size:13px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
 .pill{display:inline-block;background:#ffe0e8;color:#d6336c;border-radius:999px;padding:4px 10px;font-size:12px;margin:2px}
 .item{border-bottom:1px solid #ffe0e8;padding:10px 0}.item:last-child{border-bottom:none}
-.bottomnav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ffd6de;display:flex;justify-content:space-around;padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:10}
-.bottomnav button{background:none;color:#8a6d75;font-size:11px;padding:6px 2px;margin:0;flex:1;border-radius:8px}
-.bottomnav button.active{color:#ff5d8f}
-.bottomnav span{font-size:22px;display:block}
+/* Fixed bottom tab bar — stays visible while scrolling, respects safe area */
+.bottomnav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ffd6de;display:flex;justify-content:space-around;padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:50;min-height:64px}
+.bottomnav button{position:relative;background:none;color:#8a6d75;font-size:16px;padding:6px 2px 8px;margin:0;flex:1;border-radius:8px;border-bottom:3px solid transparent;display:flex;flex-direction:column;align-items:center;gap:2px}
+.bottomnav button.active{color:#ff5d8f;border-bottom-color:#ff5d8f}
+.bottomnav svg{width:24px;height:24px;fill:none;stroke:#111111;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.bottomnav button.active svg{stroke:#111111;fill:#111111}
+.bottomnav .tab-label{font-size:11px;line-height:1.2;font-weight:700}
+.bottomnav .badge{position:absolute;top:2px;right:calc(50% - 22px);background:#ff5d8f;color:#fff;border-radius:999px;min-width:18px;height:18px;font-size:11px;line-height:18px;text-align:center;padding:0 4px}
 .chat{max-height:380px;overflow:auto}
 .msg{max-width:80%;padding:9px 12px;border-radius:14px;margin:8px 0;white-space:pre-wrap;word-break:break-word}
 .msg.me{margin-left:auto;background:#ff5d8f;color:#fff;border-bottom-right-radius:4px}
 .msg.partner{background:#ffe0e8;border-bottom-left-radius:4px}
-.stamps button{background:#fff;border:1.5px solid #ffd6de;font-size:22px;padding:6px 10px}
+.msg .meta{font-size:11px;opacity:.8}
+.msg .meta button{font-size:16px;padding:0;background:none;color:inherit;margin:0}
+.stamps button{background:#fff;border:1.5px solid #ffd6de;font-size:16px;padding:6px 10px}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px}
 .cal div{padding:8px 2px;border-radius:8px}.cal .has{background:#ffe0e8;font-weight:700}.cal .today{background:#ff5d8f;color:#fff}
 .albumgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -32,3 +44,22 @@ button.danger{background:#fff;color:#c0392b;border:1.5px solid #e74c3c}
 .heart{font-size:40px}.meter{height:14px;background:#ffe0e8;border-radius:99px;overflow:hidden}.meter div{height:100%;background:#ff5d8f}
 .chip{cursor:pointer}
 .hidden{display:none}
+/* Pet room (original pet: もちたま) */
+.pet-room{background:linear-gradient(180deg,#fff0f3,#fff)}
+.pet-stage{display:flex;gap:14px;align-items:center}
+.pet{width:110px;height:92px;flex:none}
+.pet svg{width:100%;height:100%}
+.pet-name{font-size:18px;font-weight:800;color:#ff5d8f}
+.room-decor{display:flex;flex-wrap:wrap;gap:6px;min-height:34px;margin-top:10px}
+.room-decor span{font-size:26px}
+.shop{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.shop button{font-size:16px;padding:8px 12px}
+.mood-bar{display:flex;align-items:center;gap:8px;margin:6px 0}
+.mood-bar .lbl{width:110px;font-size:13px;flex:none}
+.mood-bar .bar{flex:1;height:14px;background:#ffe0e8;border-radius:99px;overflow:hidden}
+.mood-bar .bar div{height:100%;background:#ff8fab}
+.mood-bar .cnt{width:24px;text-align:right;font-size:13px}
+.notif-row label{display:flex;align-items:center;gap:8px;font-size:16px;padding:6px 0}
+.notif-row input{width:auto;flex:none;margin:0}
+.toast{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%) translateY(-80px);background:#4a2c35;color:#fff;padding:10px 16px;border-radius:999px;font-size:16px;z-index:100;transition:transform .25s;max-width:90%;text-align:center;pointer-events:none}
+.toast.show{transform:translateX(-50%) translateY(0)}

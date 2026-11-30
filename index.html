@@ -1,9 +1,18 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ふたりの場所 - カップルアプリ</title><link rel="stylesheet" href="style.css"></head>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>ふたり∞</title>
+<meta name="theme-color" content="#ff5d8f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ふたり∞">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css"></head>
 <body>
-<header><h1>💕 ふたりの場所</h1><p>ふたりだけの、あったかい記録</p>
+<div id="toast" class="toast" role="status"></div>
+<header><h1><svg class="logo-mark" viewBox="0 0 100 40" aria-hidden="true"><text x="50" y="32" font-size="34" font-weight="bold" fill="#fff" text-anchor="middle">&#8734;</text></svg> ふたり∞</h1><p>ふたりだけの、あったかい記録</p>
 <div class="muted" style="color:#fff" id="linkStatusTop">まだ連携していません</div></header>
 <main>
 <!-- HOME -->
@@ -15,6 +24,13 @@
 <div class="card"><h2>💗 愛情メーター</h2><div class="meter"><div id="loveBar" style="width:20%"></div></div>
 <p class="center"><span id="loveCount">20</span> ハート</p>
 <button id="sendHeart">❤️ ハートを送る</button><button class="secondary" id="sendHeartPartner">💗 パートナーからもらう（デモ）</button></div>
+<div class="card pet-room" id="petRoom"><h2>もちたまのおへや</h2>
+<div class="pet-stage"><div class="pet" id="petFace" aria-label="ペットのもちたま"><svg viewBox="0 0 120 100"><ellipse cx="60" cy="58" rx="42" ry="36" fill="#fff8e7" stroke="#f2c9a0" stroke-width="3"/><circle cx="44" cy="52" r="5" fill="#4a2c35"/><circle cx="76" cy="52" r="5" fill="#4a2c35"/><circle cx="34" cy="64" r="6" fill="#ffb3c6" opacity="0.8"/><circle cx="86" cy="64" r="6" fill="#ffb3c6" opacity="0.8"/><path id="petMouth" d="M52 66 Q60 73 68 66" stroke="#4a2c35" stroke-width="3" fill="none" stroke-linecap="round"/><g id="petSparkles" style="display:none"><path d="M100 18 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z" fill="#ffd166"/><path d="M18 22 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#ffd166"/></g></svg></div>
+<div><div class="pet-name">もちたま</div><div id="petStage">たまご</div><div class="muted">成長ポイント <b id="petXp">0</b> ／ 小石 <b id="petPebbles">0</b> 個</div></div></div>
+<div class="room-decor" id="roomDecor"></div>
+<p class="muted">質問に答えたり、ハートを送ったり、日記を書くと成長するよ。小石をためておへやをかざろう。</p>
+<div class="shop" id="petShop"></div></div>
+<div class="card"><h2>今月の気分トラッカー</h2><div id="moodChart"></div><p class="muted">今月の気分チェックインの回数だよ。</p></div>
 <div class="card"><h2>😊 今日の気分チェックイン</h2>
 <div class="row"><div><label>あなたの気分</label><select id="moodMe"><option>😊 最高</option><option>🙂 いい感じ</option><option>😐 ふつう</option><option>😢 ちょっと疲れた</option><option>😡 イライラ</option></select></div>
 <div><label>パートナーの気分</label><select id="moodPartner"><option>😊 最高</option><option>🙂 いい感じ</option><option>😐 ふつう</option><option>😢 ちょっと疲れた</option><option>😡 イライラ</option></select></div></div>
@@ -60,7 +76,9 @@
 <button id="addTodo">追加する</button><div id="todoList"></div></div>
 <div class="card"><h2>🌈 やりたいことリスト</h2><input id="bucketText" placeholder="例：海に行きたい、ケーキを作りたい">
 <button id="addBucket">追加する</button><div id="bucketList"></div></div>
-<div class="card"><h2>❓ ふたりの質問</h2><p id="qText"></p><button class="secondary" id="nextQ">別の質問にする</button>
+<div class="card"><h2>❓ ふたりの質問</h2>
+<p class="muted">ふたりタイム <input type="time" id="futariTime" value="21:00" style="width:auto;display:inline-block"> になったら、今日の質問が開くよ。時間になったら通知でお知らせするよ。</p>
+<p id="qLock" class="muted"></p><p id="qText"></p><button class="secondary" id="nextQ">別の質問にする</button>
 <input id="qAnswer" placeholder="あなたの回答"><button id="saveQ">回答を保存する</button><div id="qHistory"></div></div>
 <div class="card"><h2>💌 ラブレター</h2><textarea id="letterBody" placeholder="手紙を書こう"></textarea>
 <label>開封日（この日まで相手は読めません）</label><input type="date" id="letterDate">
@@ -81,16 +99,23 @@
 <button id="exportData">共有データを書き出し（コピー）</button><button class="secondary" id="downloadData">ダウンロード</button>
 <textarea id="importText" placeholder="相手からもらった共有データをここに貼る"></textarea>
 <button id="importData">読み込んで共有する</button><p id="ioMsg" class="muted"></p></div>
+<div class="card"><h2>🔔 通知</h2>
+<p class="muted">この端末だけのローカル通知だよ。相手のスマホに本当に届くプッシュ通知にはサーバーが必要なんだ。ここではこの端末でのお知らせと、アプリ内の通知一覧を作るよ。</p>
+<button id="notifPerm">通知を許可する</button><span id="notifState" class="muted"></span>
+<div class="notif-row"><label><input type="checkbox" id="notifMsg"> パートナーからのメッセージ</label></div>
+<div class="notif-row"><label><input type="checkbox" id="notifDaily" checked> ふたりタイムの質問（毎日）</label></div>
+<div class="notif-row"><label><input type="checkbox" id="notifAnni" checked> 記念日・誕生日の前日と当日</label></div>
+<h3>通知センター</h3><div id="notifCenter"></div></div>
 <div class="card"><h2>⚙️ その他</h2><button id="sampleData">サンプルで試す</button><button class="danger" id="resetData">データをリセット</button>
 <p class="muted">このアプリはオリジナルのカップルアプリです。Between / COUPPLYなどの他社アプリとは関係ありません。</p></div>
 </section>
 </main>
-<nav class="bottomnav">
-<button data-page="home" class="active"><span>🏠</span>ホーム</button>
-<button data-page="chat"><span>💬</span>トーク</button>
-<button data-page="cal"><span>📅</span>カレンダー</button>
-<button data-page="diary"><span>📖</span>日記</button>
-<button data-page="album"><span>📷</span>アルバム</button>
-<button data-page="more"><span>⋯</span>もっと</button>
+<nav class="bottomnav" aria-label="タブバー">
+<button data-page="home" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 L12 3 L21 11 V21 H14 V15 H10 V21 H3 Z"/><path d="M12 8.2 C11 7 9.4 7.4 9.4 8.8 C9.4 10 12 11.6 12 11.6 C12 11.6 14.6 10 14.6 8.8 C14.6 7.4 13 7 12 8.2 Z"/></svg><span class="tab-label">ホーム</span></button>
+<button data-page="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5 H20 V15 H9 L4 19 Z"/><path d="M12 8 C11.2 7.2 10 7.4 10 8.4 C10 9.3 12 10.4 12 10.4 C12 10.4 14 9.3 14 8.4 C14 7.4 12.8 7.2 12 8 Z"/></svg><span class="tab-label">トーク</span><span class="badge hidden" id="chatBadge">0</span></button>
+<button data-page="cal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10 H21 M8 3 V7 M16 3 V7"/></svg><span class="tab-label">カレンダー</span></button>
+<button data-page="diary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 H18 V21 H6 Z"/><path d="M9 7 H15 M9 11 H15 M9 15 H13"/></svg><span class="tab-label">日記</span></button>
+<button data-page="album"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 16 L8 11 L12 15 L15 12 L21 18"/></svg><span class="tab-label">アルバム</span></button>
+<button data-page="more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span class="tab-label">もっと</span></button>
 </nav>
 <script src="app.js"></script></body></html>
