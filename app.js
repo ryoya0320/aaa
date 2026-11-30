@@ -143,6 +143,8 @@ async function analyzeAudio(step = 0.5) {
   }
   return out;
 }
+// 30分動画でも全体をカバーするためのサンプル数。20分超は180に減らして時間を短縮する
+function maxAnalysisSamples() { return state.duration > 1200 ? 180 : 240; }
 // 長い動画用：シークして少しだけ再生し、Analyser で音量を測る（メモリを食わない）
 async function analyzeAudioBySeeking(step) {
   const ctx = getAudioCtx();
@@ -153,13 +155,15 @@ async function analyzeAudioBySeeking(step) {
     state.mediaSource.connect(an); an.connect(g); g.connect(ctx.destination);
     state.analyser = an;
   }
-  const n = Math.min(240, Math.floor(state.duration / step));
+  const n = Math.min(maxAnalysisSamples(), Math.floor(state.duration / step));
+  // 動きの分析と同じ間隔で測る（30分動画で音声だけ前半しか測らない不具合を修正）
+  const realStep = state.duration / Math.max(1, n);
   const out = [];
   const data = new Float32Array(state.analyser.fftSize);
   video.muted = true;
   for (let i = 0; i < n; i++) {
     if (state.cancelled) throw new Error('cancelled');
-    await seekTo(i * step);
+    await seekTo(i * realStep);
     try { await video.play(); } catch {}
     await new Promise((r) => setTimeout(r, 220));
     state.analyser.getFloatTimeDomainData(data);
@@ -183,8 +187,8 @@ function seekTo(t) {
 async function analyzeMotion(step = 0.5) {
   const c = document.createElement('canvas'); c.width = 64; c.height = 36;
   const x = c.getContext('2d', { willReadFrequently: true });
-  // フレーム数も最大240に制限する（30分動画でも240回シークで済む）
-  const n = Math.min(240, Math.floor(state.duration / step));
+  // フレーム数も最大180〜240に制限する（30分動画でも180回シークで済む）
+  const n = Math.min(maxAnalysisSamples(), Math.floor(state.duration / step));
   const realStep = state.duration / Math.max(1, n);
   const out = []; let prev = null;
   video.pause();
@@ -238,7 +242,7 @@ $('analyzeBtn').addEventListener('click', async () => {
   $('analyzeProgress').style.display = 'block'; $('analyzeProgress').value = 5;
   try {
     let step = analysisStep();
-    if (Math.floor(state.duration / step) > 240) step = state.duration / 240;
+    if (Math.floor(state.duration / step) > maxAnalysisSamples()) step = state.duration / maxAnalysisSamples();
     // 音声：長い動画は decode せずシーク方式に。短い動画で decode が失敗してもシーク方式に切り替える
     let audioRaw = null, audioNote = '';
     const useSeeking = state.duration > 600 || (state.file && state.file.size > 150 * 1024 * 1024);
