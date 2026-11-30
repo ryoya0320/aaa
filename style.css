@@ -1,0 +1,27 @@
+* { box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", sans-serif; margin: 0; background: #111827; color: #f9fafb; line-height: 1.6; }
+header { padding: 28px 20px; text-align: center; background: linear-gradient(135deg, #ef4444, #f59e0b); color: #fff; }
+header h1 { margin: 0 0 8px; font-size: 28px; }
+header p { margin: 4px 0; }
+.note { font-size: 13px; opacity: .9; }
+main { max-width: 860px; margin: 0 auto; padding: 20px 16px 40px; }
+.card { background: #1f2937; border: 1px solid #374151; border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+.card h2 { margin-top: 0; font-size: 19px; }
+.card h3 { font-size: 16px; margin-top: 18px; }
+label { display: block; margin: 10px 0; }
+select, input[type="file"], textarea { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid #4b5563; background: #111827; color: #f9fafb; font-size: 15px; }
+input[type="range"] { width: 60%; vertical-align: middle; }
+#dropZone { border: 2px dashed #6b7280; border-radius: 10px; padding: 22px; text-align: center; color: #9ca3af; margin-top: 10px; }
+#dropZone.over { border-color: #f59e0b; color: #fbbf24; background: #111827; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; }
+button { background: #ef4444; color: #fff; border: none; padding: 11px 16px; border-radius: 10px; font-size: 15px; cursor: pointer; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button:hover:not(:disabled) { filter: brightness(1.12); }
+#seLibrary button { background: #2563eb; }
+.hint { font-size: 13px; color: #9ca3af; }
+#scoreChart { width: 100%; height: auto; background: #111827; border-radius: 8px; }
+#clipList li, #telopList li { margin: 6px 0; }
+#telopList li { cursor: pointer; }
+.preview-wrap { display: flex; justify-content: center; }
+#previewCanvas { width: 320px; max-width: 100%; height: auto; background: #000; border-radius: 12px; border: 1px solid #374151; }
+footer { text-align: center; color: #6b7280; font-size: 13px; padding-bottom: 24px; }

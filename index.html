@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI動画編集ソフト - 盛り上がり自動カット</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>🎬 AI動画編集ソフト</h1>
+  <p>動画を入れるだけ。AIが一番の盛り上がりを見つけて、ショート動画に自動編集します。</p>
+  <p class="note">完全ブラウザ動作・サーバー不要。動画はアップロードされず、あなたのPC内だけで処理します。</p>
+</header>
+
+<main>
+  <section class="card" id="step1">
+    <h2>1. 動画を選ぶ</h2>
+    <input type="file" id="videoInput" accept="video/*">
+    <div id="dropZone">ここに動画をドラッグ＆ドロップしてもOK</div>
+    <video id="sourceVideo" controls muted playsinline style="display:none"></video>
+    <p id="videoInfo">まだ動画が選ばれていません。</p>
+  </section>
+
+  <section class="card" id="step2">
+    <h2>2. 設定して分析する</h2>
+    <label>仕上がりの長さ
+      <select id="targetLength">
+        <option value="30">30秒（Shorts向け）</option>
+        <option value="45" selected>45秒</option>
+        <option value="60">60秒</option>
+      </select>
+    </label>
+    <label>1クリップの長さ
+      <select id="clipLength">
+        <option value="4">4秒</option>
+        <option value="6" selected>6秒</option>
+        <option value="8">8秒</option>
+      </select>
+    </label>
+    <label>元動画の音量 <input type="range" id="origVolume" min="0" max="1" step="0.05" value="0.25"> <span id="origVolumeVal">0.25</span></label>
+    <label>効果音の音量 <input type="range" id="seVolume" min="0" max="1" step="0.05" value="0.8"> <span id="seVolumeVal">0.8</span></label>
+    <label><input type="checkbox" id="narrationOn" checked> ナレーション（ブラウザ読み上げ）をプレビューで流す</label>
+    <label>テロップスタイル
+      <select id="telopStyle">
+        <option value="reference">参考動画風：上・赤大テロップ ＋ 下・黄字黒フチ</option>
+        <option value="pop">ポップ：黄背景・赤字</option>
+        <option value="simple">シンプル：白字・黒帯</option>
+      </select>
+    </label>
+    <div class="btn-row">
+      <button id="analyzeBtn" disabled>🔍 AI分析スタート</button>
+      <button id="autoEditBtn" disabled>✂️ 自動編集プランを作る</button>
+    </div>
+    <p id="analyzeStatus"></p>
+    <progress id="analyzeProgress" value="0" max="100" style="display:none"></progress>
+  </section>
+
+  <section class="card" id="step3">
+    <h2>3. 盛り上がりグラフと採用クリップ</h2>
+    <canvas id="scoreChart" width="720" height="160"></canvas>
+    <p class="hint">グラフは「音の大きさ × 動きの激しさ」から計算した盛り上がり度です。山が高いほど面白い場面です。</p>
+    <ol id="clipList"></ol>
+    <h3>ナレーション台本（自動生成・編集できます）</h3>
+    <textarea id="narrationScript" rows="6" placeholder="分析するとここに台本が出ます"></textarea>
+  </section>
+
+  <section class="card" id="step4">
+    <h2>4. プレビュー（縦型 720×1280）</h2>
+    <div class="preview-wrap">
+      <canvas id="previewCanvas" width="720" height="1280"></canvas>
+    </div>
+    <div class="btn-row">
+      <button id="playBtn" disabled>▶ プレビュー再生</button>
+      <button id="stopBtn" disabled>■ 停止</button>
+      <button id="exportBtn" disabled>⬇ WebMで書き出す</button>
+    </div>
+    <p id="playStatus"></p>
+    <p class="hint">書き出しは canvas + 音声を録画する方式です。ナレーションの読み上げ音声はブラウザの制限で書き出し音声には入りません。台本をコピーして VOICEVOX 等で後付けするのがおすすめです。</p>
+  </section>
+
+  <section class="card" id="step5">
+    <h2>5. 効果音ライブラリ（クリックで試聴）</h2>
+    <p class="hint">すべて Web Audio で合成しています。著作権フリーの音源ファイルは不要です。</p>
+    <div class="btn-row" id="seLibrary">
+      <button data-se="pop">ポップ</button>
+      <button data-se="don">ドン！</button>
+      <button data-se="whoosh">シュッ</button>
+      <button data-se="ding">ピロン</button>
+      <button data-se="whistle">ホイッスル</button>
+      <button data-se="cheer">歓声</button>
+    </div>
+    <h3>テロップ一覧（クリックで文言を編集）</h3>
+    <ul id="telopList"></ul>
+  </section>
+
+  <section class="card">
+    <h2>使い方</h2>
+    <ol>
+      <li>eFootballの試合動画など、元の動画を選びます。</li>
+      <li>「AI分析スタート」を押すと、音量と動きから盛り上がりを計算します。</li>
+      <li>「自動編集プランを作る」で、一番盛り上がる場面から順にクリップを並べます。</li>
+      <li>プレビューで確認し、気に入らなければテロップ文言を直して再生し直します。</li>
+      <li>「WebMで書き出す」で縦型ショート動画をダウンロードします。</li>
+    </ol>
+  </section>
+</main>
+
+<footer><p>ai-video-editor — 個人用・ブラウザ完結のAI動画編集ツール</p></footer>
+<script src="sounds.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
