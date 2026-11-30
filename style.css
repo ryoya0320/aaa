@@ -17,7 +17,8 @@ input[type="range"] { width: 60%; vertical-align: middle; }
 button { background: #ef4444; color: #fff; border: none; padding: 11px 16px; border-radius: 10px; font-size: 15px; cursor: pointer; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 button:hover:not(:disabled) { filter: brightness(1.12); }
-#seLibrary button { background: #2563eb; }
+#seLibrary button { background: #2563eb; padding: 6px 10px; font-size: 13px; }
+#seLibrary { max-height: 260px; overflow-y: auto; }
 .hint { font-size: 13px; color: #9ca3af; }
 #scoreChart { width: 100%; height: auto; background: #111827; border-radius: 8px; }
 #clipList li, #telopList li { margin: 6px 0; }
