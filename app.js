@@ -237,7 +237,7 @@ function renderHome(){
   const evs=S.events.filter(e=>e.date===todayStr());
   $('todayEvents').innerHTML=evs.length?evs.map(e=>'<div class="item">📌 '+esc(e.title)+'（'+esc(e.kind)+'）</div>').join(''):'予定はありません';
   const rc=$('roomCode');if(rc)rc.textContent=(S.roomId||'------').toUpperCase();
-  const il=$('inviteLink');if(il)il.textContent=S.roomId?('https://ryoya0320.github.io/ai-video-editor/?invite='+S.roomId.toUpperCase()):'';
+  const il=$('inviteLink');if(il)il.textContent=S.roomId?('https://ryoya0320.github.io/aaa/?invite='+S.roomId.toUpperCase()):'';
   const ib=$('inviteBox');if(ib)ib.classList.toggle('hidden',!S.roomId);
 }
 // 設定タブのプロフィール編集カード
@@ -351,7 +351,7 @@ $('saveProfileSettings').onclick=()=>{S.myName=$('pfMyName').value.trim();S.part
 // 招待リンク（つくる側）
 $('createInvite').onclick=()=>{createInvite()};
 // 招待リンクをコピー
-$('copyInvite').onclick=()=>{const link='https://ryoya0320.github.io/ai-video-editor/?invite='+(S.roomId||'').toUpperCase();if(!S.roomId){showToast('まず「招待リンクを作る」を押してね');return}if(navigator.clipboard)navigator.clipboard.writeText(link).then(()=>showToast('招待リンクをコピーしたよ'));else showToast(link)};
+$('copyInvite').onclick=()=>{const link='https://ryoya0320.github.io/aaa/?invite='+(S.roomId||'').toUpperCase();if(!S.roomId){showToast('まず「招待リンクを作る」を押してね');return}if(navigator.clipboard)navigator.clipboard.writeText(link).then(()=>showToast('招待リンクをコピーしたよ'));else showToast(link)};
 // 参加する側：コードを1回入れるだけ
 $('joinRoom').onclick=()=>{joinRoom($('joinCode').value)};
 $('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('joinRoom').click()});

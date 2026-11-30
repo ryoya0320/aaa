@@ -46,7 +46,7 @@
 - データの書き出し（コピー／ダウンロード）・読み込み、リセット
 
 ## 管理画面（admin.html）
-`admin.html` はアプリとは別のページです（タブバーには出ません）。URLは `https://ryoya0320.github.io/ai-video-editor/admin.html` です。
+`admin.html` はアプリとは別のページです（タブバーには出ません）。URLは `https://ryoya0320.github.io/aaa/admin.html` です。
 - Googleログインのみ。管理者メールアドレス r3815027@gmail.com 以外は「管理者ではありません」と表示され、データは見えません
 - 部屋（couples）の一覧（部屋コード・更新日時・メッセージ数）、部屋の中身の閲覧（読み取り専用）、部屋の削除ができます。カップルのデータの編集はできません
 
