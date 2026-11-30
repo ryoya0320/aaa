@@ -5,9 +5,9 @@ const todayStr=()=>new Date().toISOString().slice(0,10);
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function makeCode(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=c[Math.floor(Math.random()*c.length)];return s}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}}
-function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll()}
+function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll();scheduleSync()}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-function saveAsync(){const run=()=>saveLocal();if(window.requestIdleCallback){try{requestIdleCallback(run,{timeout:500});return}catch(e){}}setTimeout(run,0)}
+function saveAsync(){const run=()=>{saveLocal();scheduleSync()};if(window.requestIdleCallback){try{requestIdleCallback(run,{timeout:500});return}catch(e){}}setTimeout(run,0)}
 let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',love:20,moodMe:'',moodPartner:'',word:'',view:'あなた',messages:[],events:[],diary:[],album:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
 // Migration for data saved by earlier versions
 if(!S.futariTime)S.futariTime='21:00';
@@ -20,6 +20,138 @@ if(!S.lastDailyNotified)S.lastDailyNotified='';
 if(!S.lastAnniNotified)S.lastAnniNotified='';
 if(!S.qDate)S.qDate='';
 if(!S.code)S.code=makeCode();
+if(!S._sectionTs)S._sectionTs={};
+
+// ---------- Firebase Firestore リアルタイム同期 ----------
+// 公開用のクライアント設定です（パスワードや秘密情報ではありません）。
+const firebaseConfig={apiKey:"AIzaSyCfqydG9N6dbmB9mz32TJCeTmrqdr1nb-8",authDomain:"futari-infinity.firebaseapp.com",projectId:"futari-infinity",storageBucket:"futari-infinity.firebasestorage.app",messagingSenderId:"1043800474616",appId:"1:1043800474616:web:e9d37610254433acba4c0d"};
+let db=null, firebaseReady=false;
+try{
+  if(window.firebase&&firebase.apps.length===0)firebase.initializeApp(firebaseConfig);
+  if(window.firebase&&firebase.apps.length>0){db=firebase.firestore();firebaseReady=true;}
+}catch(e){console.warn('Firebase init failed (local-only mode)',e);db=null;firebaseReady=false;}
+// 同期するセクション。アルバム（写真）は1MBの制限を超えるため同期しない（端末内のみ）。
+const SECTIONS={
+  profile:['myName','partnerName','anniv','myBirth','partnerBirth','code','linked','linkedCode'],
+  home:['love','moodMe','moodPartner','word','moodLog'],
+  chat:['messages'],
+  calendar:['events'],
+  diary:['diary'],
+  todos:['todos','bucket'],
+  questions:['answers','qIndex','futariTime'],
+  letters:['letters'],
+  annis:['annis'],
+  pet:['pet'],
+  settings:['qDate'],
+};
+const LOCAL_ONLY=['album','notif','notifLog','unreadChat','lastDailyNotified','lastAnniNotified','view','_sectionTs'];
+let syncUnsub=null, syncTimer=null, lastPushed=null, applyingRemote=false, syncStarted=false;
+function sectionSnapshot(){
+  const out={};
+  for(const sec in SECTIONS){out[sec]={};SECTIONS[sec].forEach(f=>{out[sec][f]=S[f]===undefined?null:S[f]})}
+  return out;
+}
+function buildSyncPayload(){
+  const p={_sectionTs:{...S._sectionTs},updatedAt:Date.now()};
+  for(const sec in SECTIONS)SECTIONS[sec].forEach(f=>{p[f]=S[f]===undefined?null:S[f]});
+  return p;
+}
+function getRoomId(){
+  // 共有ルームはカップルコード。連携済みなら相手のコード（入力したコード）、
+  // 未連携なら自分のコードを使う。両方のスマホで同じコードになれば同じ部屋になる。
+  const c=S.linked&&S.linkedCode?S.linkedCode:S.code;
+  return String(c||'').trim().toLowerCase();
+}
+function setSyncStatus(text){
+  const a=$('syncStatus'),b=$('syncStatusCard');
+  if(a)a.textContent='同期：'+text;
+  if(b)b.textContent='同期：'+text;
+}
+function markChangedSections(){
+  const snap=sectionSnapshot();const now=Date.now();
+  for(const sec in snap){
+    if(!lastPushed||JSON.stringify(lastPushed[sec])!==JSON.stringify(snap[sec]))S._sectionTs[sec]=now;
+  }
+  return snap;
+}
+function scheduleSync(){
+  // 初回マージが終わるまでは自動送信しない（連携直後の競合を防ぐ）
+  if(!firebaseReady||!db||!S.linked||!syncStarted)return;
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(()=>{pushToFirestore().catch(e=>{console.warn('sync push failed',e);setSyncStatus('同期エラー（また試します）')})},800);
+}
+async function pushToFirestore(){
+  if(!firebaseReady||!db||!S.linked||applyingRemote)return;
+  const room=getRoomId();if(!room)return;
+  setSyncStatus('同期中…');
+  const snap=markChangedSections();
+  await db.collection('couples').doc(room).set(buildSyncPayload(),{merge:true});
+  lastPushed=snap;saveLocal();
+  setSyncStatus('同期済み ✓');
+}
+function applyRemoteSection(sec,data){
+  SECTIONS[sec].forEach(f=>{if(data[f]!==undefined)S[f]=data[f]});
+}
+function startSync(){
+  if(!firebaseReady||!db){setSyncStatus('オフライン（この端末だけに保存）');return}
+  if(!S.linked){setSyncStatus('オフライン（この端末だけに保存）');return}
+  const room=getRoomId();if(!room){setSyncStatus('オフライン（この端末だけに保存）');return}
+  stopSync();
+  setSyncStatus('同期中…');
+  const ref=db.collection('couples').doc(room);
+  ref.get().then(async snap=>{
+    if(!snap.exists){
+      // 初回：この端末のデータを部屋に作る
+      const s=sectionSnapshot();const now=Date.now();
+      for(const sec in s)S._sectionTs[sec]=now;
+      await ref.set(buildSyncPayload(),{merge:true});
+      lastPushed=s;saveLocal();setSyncStatus('同期済み ✓');
+    }else{
+      const data=snap.data()||{};const remoteTs=data._sectionTs||{};let applied=false;
+      const oldMsgIds=new Set((S.messages||[]).map(m=>m.id));
+      for(const sec in SECTIONS){
+        if((remoteTs[sec]||0)>(S._sectionTs[sec]||0)){applyRemoteSection(sec,data);S._sectionTs[sec]=remoteTs[sec];applied=true}
+      }
+      if(applied){
+        // 相手からの新しいメッセージがあれば通知する
+        const newPartner=(S.messages||[]).filter(m=>m.who==='partner'&&!oldMsgIds.has(m.id));
+        saveLocal();renderAll();
+        if(newPartner.length)onPartnerMessage(newPartner[newPartner.length-1].text);
+        showToast('相手のデータを読み込みました');
+      }
+      // マージ後の状態を送る（自分が新しいセクションも含めて送るため、lastPushedをリセットして全セクションを送る）
+      lastPushed=null;
+      await pushToFirestore().catch(()=>{});
+      setSyncStatus('同期済み ✓');
+    }
+    syncStarted=true;
+    syncUnsub=ref.onSnapshot(docSnap=>{
+      if(!docSnap.exists||applyingRemote)return;
+      const data=docSnap.data()||{};const remoteTs=data._sectionTs||{};let applied=false;
+      const oldMsgIds=new Set((S.messages||[]).map(m=>m.id));
+      applyingRemote=true;
+      try{
+        for(const sec in SECTIONS){
+          if((remoteTs[sec]||0)>(S._sectionTs[sec]||0)){applyRemoteSection(sec,data);S._sectionTs[sec]=remoteTs[sec];applied=true}
+        }
+        if(applied){
+          lastPushed=sectionSnapshot();
+          const newPartner=(S.messages||[]).filter(m=>m.who==='partner'&&!oldMsgIds.has(m.id));
+          saveLocal();renderAll();
+          if(newPartner.length)onPartnerMessage(newPartner[newPartner.length-1].text);
+          else showToast('相手のデータが届きました');
+          setSyncStatus('同期済み ✓');
+        }
+      }finally{applyingRemote=false}
+    },err=>{console.warn('sync listener error',err);setSyncStatus('同期エラー（また試します）')});
+  }).catch(e=>{console.warn('sync start failed',e);setSyncStatus('同期エラー（また試します）')});
+}
+function stopSync(){
+  if(syncUnsub){try{syncUnsub()}catch(e){}syncUnsub=null}
+  syncStarted=false;setSyncStatus('オフライン（この端末だけに保存）');
+}
+window.addEventListener('online',()=>{if(S.linked)startSync()});
+window.addEventListener('offline',()=>setSyncStatus('オフライン（この端末だけに保存）'));
 const QUESTIONS=['初めて会ったとき、相手の第一印象は？','相手の好きなところを3つ教えて','ふたりで行きたい場所はどこ？','理想の休日の過ごし方は？','相手に直してほしいことはある？','一番の思い出は？','相手の料理で一番好きなのは？','10年後、ふたりはどうなっていたい？','相手のどんなところにキュンとした？','最近、相手にありがとうと思ったことは？','ふたりのルールを作るなら何？','相手の誕生日にしたいことは？','一緒にやってみたい趣味は？','相手の寝顔を見たことはある？','けんかしたとき、どう仲直りしたい？','相手の笑顔が一番好きな瞬間は？','ふたりで挑戦したいことは？','相手のことを一番に思い出すものは？','デートで一番楽しかったのは？','相手にサプライズするなら何？','ふたりの記念日にしたいことは？','相手の意外な一面は？','一緒に住むならどんな家がいい？','相手の手料理、点数をつけるなら？','ふたりで見たい映画は？','相手の声で好きな言葉は？','最近のふたりのニュースは？','相手と過ごす一番幸せな時間は？','ふたりの将来の夢は？','相手に今伝えたいことは？','初めてのデート、覚えてる？','相手のどんなところを尊敬してる？'];
 const IDEAS={ '☕ カフェ':['おしゃれなカフェでケーキを食べる','カフェで読書デート','カフェ巡りスタンプラリー'], '🎬 映画':['話題の映画を観る','おうち映画館（ポップコーン付き）','昔の名作を観る'], '🌿 おでかけ':['公園でピクニック','水族館に行く','夜景を見に行く'], '🏠 おうちデート':['一緒に料理を作る','ボードゲームをする','お互いの好きな曲をかけ合う'], '✈️ 旅行':['日帰り温泉','海に行く','紅葉を見に行く'], '🎨 体験':['陶芸体験','写真を撮りに行く','パン作り体験'] };
 const STAMPS=['❤️','😍','🥰','😘','🎉','👍','😂','💐'];
@@ -145,8 +277,8 @@ window.ideaToCal=t=>{S.events.push({id:uid(),date:todayStr(),title:t,kind:'デ�
 // profile / link
 $('saveProfile').onclick=()=>{S.myName=$('myName').value.trim();S.partnerName=$('partnerName').value.trim();S.anniv=$('annivDate').value;S.myBirth=$('myBirth').value;S.partnerBirth=$('partnerBirth').value;save();alert('プロフィールを保存しました')};
 $('copyCode').onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(S.code).then(()=>alert('コードをコピーしました：'+S.code))};
-$('linkCode').onclick=()=>{const c=$('partnerCode').value.trim().toUpperCase();if(c.length!==6){$('linkMsg').textContent='6文字のコードを入れてね';return}if(c===S.code){$('linkMsg').textContent='それは自分のコードです。相手のコードを入れてね';return}S.linked=true;S.linkedCode=c;$('linkMsg').textContent='連携しました💕 コード '+c+' とつながりました（この端末内での連携です）';save()};
-$('unlink').onclick=()=>{S.linked=false;S.linkedCode='';save();$('linkMsg').textContent='連携を解除しました'};
+$('linkCode').onclick=()=>{const c=$('partnerCode').value.trim().toUpperCase();if(c.length!==6){$('linkMsg').textContent='6文字のコードを入れてね';return}if(c===S.code){$('linkMsg').textContent='それは自分のコードです。相手のコードを入れてね';return}S.linked=true;S.linkedCode=c;$('linkMsg').textContent='連携しました💕 コード '+c+' とつながりました。同期を始めます…';save();startSync()};
+$('unlink').onclick=()=>{stopSync();S.linked=false;S.linkedCode='';save();$('linkMsg').textContent='連携を解除しました。同期も止めました'};
 // export/import
 $('exportData').onclick=()=>{const t=JSON.stringify(S);if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>$('ioMsg').textContent='共有データをコピーしました。相手に送ってね');else $('ioMsg').textContent=t};
 $('downloadData').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='couple-data.json';a.click()};
@@ -237,5 +369,7 @@ if($('notifMsg'))$('notifMsg').onchange=e=>{S.notif.msg=e.target.checked;saveLoc
 if($('notifDaily'))$('notifDaily').onchange=e=>{S.notif.daily=e.target.checked;saveLocal()};
 if($('notifAnni'))$('notifAnni').onchange=e=>{S.notif.anni=e.target.checked;saveLocal()};
 if($('futariTime'))$('futariTime').onchange=e=>{S.futariTime=e.target.value||'21:00';saveLocal();renderQ();showToast('ふたりタイムを'+S.futariTime+'にしたよ')};
+if($('syncNow'))$('syncNow').onclick=()=>{if(!S.linked){showToast('まずカップルコードで連携してね');return}if(!firebaseReady){showToast('Firebaseに接続できません。この端末だけで使えます');return}pushToFirestore().then(()=>{showToast('同期しました ✓');startSync()}).catch(()=>showToast('同期できませんでした。ネットを確認してね'))};
 checkReminders();setInterval(checkReminders,60000);
 renderAll();
+if(S.linked)startSync();else setSyncStatus('オフライン（この端末だけに保存）');

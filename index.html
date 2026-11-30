@@ -13,7 +13,8 @@
 <body>
 <div id="toast" class="toast" role="status"></div>
 <header><h1><svg class="logo-mark" viewBox="0 0 100 40" aria-hidden="true"><text x="50" y="32" font-size="34" font-weight="bold" fill="#fff" text-anchor="middle">&#8734;</text></svg> ふたり∞</h1><p>ふたりだけの、あったかい記録</p>
-<div class="muted" style="color:#fff" id="linkStatusTop">まだ連携していません</div></header>
+<div class="muted" style="color:#fff" id="linkStatusTop">まだ連携していません</div>
+<div class="muted" style="color:#fff" id="syncStatus">同期：オフライン（この端末だけに保存）</div></header>
 <main>
 <!-- HOME -->
 <section class="page active" id="page-home">
@@ -94,7 +95,12 @@
 <p>あなたのカップルコード：<b id="myCode" style="font-size:22px">------</b> <button class="small secondary" id="copyCode">コピー</button></p>
 <input id="partnerCode" placeholder="パートナーのコード（6文字）を入力"><button id="linkCode">コードで連携する</button>
 <button class="small danger" id="unlink">連携を解除する</button><p id="linkMsg" class="muted"></p>
-<p class="muted">※このアプリはサーバーがありません。2台のスマホで本当に共有するには、下の「共有データを書き出し」で作ったテキストを相手に送り、相手が「読み込み」に貼ると同じ内容になります。</p></div>
+<p class="muted">※カップルコードで連携すると、Firebase（Google）を使って2台のスマホで同期します。同じコードを両方のスマホで入れてね。</p></div>
+<div class="card"><h2>🔄 同期</h2>
+<p id="syncStatusCard">同期：オフライン（この端末だけに保存）</p>
+<p class="muted">カップルコードはふたりの共有ルームの名前です。両方のスマホでアプリを開き、同じコードで連携すると、チャットやカレンダーなどの変更が数秒で相手にも届きます。写真（アルバム）は大きすぎて同期できないので、この端末だけに残ります。同期がうまくいかないときも、この端末では今まで通り使えます。</p>
+<p class="muted">⚠️ 同期はFirebaseのテストモード（2026-12-31まで誰でも読み書き可）で動いています。公開して使う前にルールをきちんと設定してください。</p>
+<button id="syncNow">今すぐ同期する</button></div>
 <div class="card"><h2>💾 データの共有・バックアップ</h2>
 <button id="exportData">共有データを書き出し（コピー）</button><button class="secondary" id="downloadData">ダウンロード</button>
 <textarea id="importText" placeholder="相手からもらった共有データをここに貼る"></textarea>
@@ -118,4 +124,6 @@
 <button data-page="album"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 16 L8 11 L12 15 L15 12 L21 18"/></svg><span class="tab-label">アルバム</span></button>
 <button data-page="more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span class="tab-label">もっと</span></button>
 </nav>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="app.js"></script></body></html>
