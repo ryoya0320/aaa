@@ -415,20 +415,61 @@ $('autoEditBtn').addEventListener('click', () => {
     total += (end - start);
     if (total >= target) break;
   }
+  // 目標秒数に足りないときは、クリップを長くして埋める（短編は最大12秒、長編は最大20秒）
+  const maxClipLen = fmt === 'long' ? 20 : (mode === 'yukkuri' ? 15 : 12);
+  let totalLen = chosen.reduce((s, c) => s + (c.end - c.start), 0);
+  if (totalLen < target * 0.9) {
+    chosen.sort((a, b) => a.start - b.start);
+    for (const c of chosen) {
+      if (totalLen >= target) break;
+      const room = Math.min(maxClipLen - (c.end - c.start), target - totalLen);
+      if (room <= 0) continue;
+      // 前後に広げる（隣のクリップや動画の端とぶつからない範囲で）
+      const prevEnd = chosen.filter((x) => x.end <= c.start).reduce((m, x) => Math.max(m, x.end), 0);
+      const nextStart = chosen.filter((x) => x.start >= c.end).reduce((m, x) => Math.min(m, x.start), state.duration);
+      const expandBack = Math.min(room / 2, c.start - prevEnd);
+      const expandFwd = Math.min(room - expandBack, nextStart - c.end);
+      c.start -= expandBack; c.end += expandFwd;
+      totalLen += expandBack + expandFwd;
+    }
+  }
+  // それでも足りないときは、盛り上がり度の高い順にクリップを追加する
+  if (totalLen < target * 0.9 && state.score.length) {
+    const step = state.score.length ? state.duration / state.score.length : 0.5;
+    const candidates = state.score
+      .map((s, i) => ({ t: i * step, s }))
+      .sort((a, b) => b.s - a.s);
+    for (const cand of candidates) {
+      if (totalLen >= target) break;
+      const start = Math.max(0, cand.t - clipLen / 3);
+      const end = Math.min(state.duration, start + clipLen);
+      if (chosen.some((c) => !(end <= c.start + 0.5 || start >= c.end - 0.5))) continue;
+      chosen.push({ start, end, peakTime: cand.t, score: cand.s });
+      totalLen += (end - start);
+    }
+  }
+  total = totalLen;
   chosen.sort((a, b) => a.start - b.start);
   state.clips = chosen.map((c, idx) => {
     const tpl = templates[idx % templates.length];
-    const top = mode === 'highlight' && idx === 0 ? '0秒で結論！ ' + tpl.top : tpl.top;
+    const top = mode === 'highlight' && idx === 0 ? '結論から！ ' + tpl.top : tpl.top;
     const bottom = fmt === 'long' ? `チャプター${idx + 1}・${tpl.bottom}` : tpl.bottom;
     return { ...c, rank: byScore.findIndex((p) => p.t === c.peakTime) + 1, top, bottom, se: tpl.se, chapter: idx + 1 };
   });
   renderClips();
   buildNarration();
   applyFormat();
+  // プランを作ったら最初のクリップの場面をプレビューに表示する（黒い画面のままにしない）
+  if (state.clips.length) {
+    video.currentTime = state.clips[0].start;
+    video.addEventListener('seeked', function once() { video.removeEventListener('seeked', once); drawFrame(); });
+    setTimeout(drawFrame, 300);
+  }
   $('playBtn').disabled = false; $('stopBtn').disabled = false; $('exportBtn').disabled = false;
   const modeName = mode === 'yukkuri' ? 'ゆっくり実況' : 'ハイライト';
   const fmtName = fmt === 'long' ? '長編' : '短編';
-  $('playStatus').textContent = `${modeName}・${fmtName}で ${state.clips.length} クリップ / 合計 ${total.toFixed(1)}秒のプランを作りました。プレビューで確認してください。`;
+  const shortNote = total < target * 0.9 ? `（目標${target}秒に届かず ${total.toFixed(1)}秒です。盛り上がりが少ない動画ではこれ以上伸ばせません）` : '';
+  $('playStatus').textContent = `${modeName}・${fmtName}で ${state.clips.length} クリップ / 合計 ${total.toFixed(1)}秒のプランを作りました${shortNote}。プレビューで確認してください。`;
 });
 function renderClips() {
   const ol = $('clipList'); ol.innerHTML = '';
@@ -451,16 +492,20 @@ function renderClips() {
   });
 }
 function buildNarration() {
+  // ナレーション台本には秒数や「何秒あたり」を入れない。動画の内容だけを自然に話す。
+  // （クリップ一覧の「32.3秒〜38.3秒」は編集用の目安で、台本には出しません）
   const mode = $('editMode').value;
+  const clean = (t) => (t || '').replace(/結論から！\s*/g, '').replace(/チャプター\d+・/g, '').replace(/\d+秒/g, '').replace(/あたり/g, '').trim();
   const lines = state.clips.map((c, i) => {
+    const top = clean(c.top), bottom = clean(c.bottom);
     if (mode === 'yukkuri') {
-      if (i === 0) return `ゆっくりしていってね。最初に見てほしいのは、${Math.round(c.peakTime)}秒あたりの場面なんだ。ここが今回の一番の見どころだよ。`;
-      if (i === state.clips.length - 1) return `最後は${Math.round(c.peakTime)}秒の場面だよ。ここまで見てくれてありがとう。チャンネル登録もよろしくね。`;
-      return `次は${Math.round(c.peakTime)}秒あたりの場面だよ。ここもゆっくり見ていこう。`;
+      if (i === 0) return `ゆっくりしていってね。まずは見どころから。${top}。${bottom}`;
+      if (i === state.clips.length - 1) return `最後はこちら。${top}。ここまで見てくれてありがとう。チャンネル登録もよろしくね。`;
+      return `次はこちら。${top}。ゆっくり見ていこう。`;
     }
-    if (i === 0) return `最初から見どころです。${Math.round(c.peakTime)}秒あたり、一番の盛り上がりが来ます。`;
-    if (i === state.clips.length - 1) return `最後は${Math.round(c.peakTime)}秒の場面。ここも見逃せません。チャンネル登録もよろしくね。`;
-    return `次は${Math.round(c.peakTime)}秒あたり。ここもすごい場面です。`;
+    if (i === 0) return `最初から見どころです。${top}。${bottom}`;
+    if (i === state.clips.length - 1) return `最後も見逃せません。${top}。チャンネル登録もよろしくね。`;
+    return `次も見逃せません。${top}。`;
   });
   $('narrationScript').value = lines.join('\n');
 }
@@ -620,8 +665,13 @@ function tick() {
   if (!state.playing) return;
   drawFrame();
   const clip = state.clips[state.clipIndex];
+  // 再生が止まっていたら再開する（iPhoneでシーク後に止まることがあるため）
+  if (clip && video.paused && !video.seeking && state.playing) {
+    video.play().catch(() => {});
+  }
   if (clip && video.currentTime >= clip.end) playClip(state.clipIndex + 1);
-  else state.raf = requestAnimationFrame(tick);
+  // クリップを切り替えた後もループを続ける（ここが抜けていてプレビューが止まっていました）
+  state.raf = requestAnimationFrame(tick);
 }
 $('playBtn').addEventListener('click', () => {
   if (!state.clips.length) return;
