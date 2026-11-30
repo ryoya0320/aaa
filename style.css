@@ -1,49 +1,34 @@
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; overflow-x: hidden; }
-body {
-  font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
-  background: #0b1220; color: #f1f5f9;
-  display: flex; flex-direction: column; align-items: center;
-}
-#game-wrap { width: 100%; max-width: 960px; padding: 8px; }
-#canvas-holder { position: relative; width: 100%; height: 62vh; min-height: 320px; border-radius: 12px; overflow: hidden; border: 2px solid #14532d; background: #15803d; }
-#canvas-holder canvas { display: block; width: 100% !important; height: 100% !important; touch-action: none; }
-#hud { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 8px 0; }
-#scoreboard { font-size: 20px; font-weight: bold; background: #111827; border: 1px solid #334155; border-radius: 10px; padding: 6px 14px; display: flex; gap: 10px; align-items: center; }
-#scoreboard .blue { color: #38bdf8; }
-#scoreboard .red { color: #f87171; }
-#timer { font-size: 20px; font-weight: bold; font-variant-numeric: tabular-nums; background: #111827; border: 1px solid #334155; border-radius: 10px; padding: 6px 12px; }
-#possession { font-size: 14px; background: #111827; border: 1px solid #334155; border-radius: 10px; padding: 6px 10px; }
-#power-wrap { margin: 4px 0 8px; }
-#power-label { font-size: 12px; color: #94a3b8; margin-bottom: 2px; }
-#power-bar { height: 14px; background: #1e293b; border-radius: 7px; overflow: hidden; border: 1px solid #334155; }
-#power-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #22c55e, #eab308, #ef4444); }
-#message {
-  position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%);
-  font-size: clamp(26px, 7vw, 48px); font-weight: bold; color: #fff;
-  text-shadow: 0 3px 12px rgba(0,0,0,0.85); text-align: center; pointer-events: none;
-  display: none; white-space: pre-line; line-height: 1.3; z-index: 5;
-}
-#controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
-#controls label { font-size: 14px; }
-button, select { font-size: 15px; padding: 8px 12px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #f1f5f9; cursor: pointer; }
-button:hover { background: #334155; }
-#startBtn { background: #2563eb; border-color: #2563eb; font-weight: bold; }
-#touch-controls { display: none; width: 100%; margin-top: 10px; justify-content: space-between; align-items: flex-end; }
-#joystick { width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.35); position: relative; touch-action: none; }
-#stick { width: 56px; height: 56px; border-radius: 50%; background: rgba(255,255,255,0.65); position: absolute; left: 37px; top: 37px; }
-#buttons { display: flex; gap: 10px; align-items: flex-end; }
-#buttons button { width: 76px; height: 76px; border-radius: 50%; font-size: 15px; font-weight: bold; padding: 0; }
-#shootBtn { background: #dc2626; border-color: #dc2626; width: 88px; height: 88px; }
-#passBtn { background: #2563eb; border-color: #2563eb; }
-#sprintBtn { background: #059669; border-color: #059669; }
-#help { font-size: 14px; line-height: 1.8; color: #cbd5e1; background: #111827; border-radius: 10px; padding: 12px 14px; margin-top: 10px; }
-#status { font-size: 13px; color: #f87171; margin-top: 8px; min-height: 18px; }
-@media (pointer: coarse) {
-  #touch-controls { display: flex; }
-  #help { display: none; }
-  #canvas-holder { height: 52vh; }
-}
-@media (max-width: 640px) {
-  #scoreboard, #timer { font-size: 17px; padding: 5px 10px; }
-}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:#fff5f6;color:#4a2c35;padding-bottom:80px}
+header{background:linear-gradient(135deg,#ff8fab,#ffb3c6);color:#fff;padding:18px 16px 14px;text-align:center}
+header h1{margin:0;font-size:22px}header p{margin:4px 0 0;font-size:13px;opacity:.95}
+main{max-width:640px;margin:0 auto;padding:14px}
+.page{display:none}.page.active{display:block}
+.card{background:#fff;border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:0 2px 10px rgba(255,143,171,.18)}
+h2{font-size:18px;margin:0 0 10px}h3{font-size:16px;margin:14px 0 8px}
+input,select,textarea{width:100%;padding:11px;border:1.5px solid #ffd6de;border-radius:12px;font-size:15px;margin:5px 0;background:#fff}
+textarea{min-height:80px;resize:vertical}
+button{border:none;border-radius:999px;padding:11px 18px;font-size:15px;font-weight:700;cursor:pointer;background:#ff5d8f;color:#fff;margin:4px 4px 4px 0}
+button.secondary{background:#fff;color:#ff5d8f;border:1.5px solid #ff8fab}
+button.small{padding:7px 12px;font-size:13px}
+button.danger{background:#fff;color:#c0392b;border:1.5px solid #e74c3c}
+.big{font-size:32px;font-weight:800;color:#ff5d8f;text-align:center}
+.center{text-align:center}.muted{color:#8a6d75;font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
+.pill{display:inline-block;background:#ffe0e8;color:#d6336c;border-radius:999px;padding:4px 10px;font-size:12px;margin:2px}
+.item{border-bottom:1px solid #ffe0e8;padding:10px 0}.item:last-child{border-bottom:none}
+.bottomnav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #ffd6de;display:flex;justify-content:space-around;padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:10}
+.bottomnav button{background:none;color:#8a6d75;font-size:11px;padding:6px 2px;margin:0;flex:1;border-radius:8px}
+.bottomnav button.active{color:#ff5d8f}
+.bottomnav span{font-size:22px;display:block}
+.chat{max-height:380px;overflow:auto}
+.msg{max-width:80%;padding:9px 12px;border-radius:14px;margin:8px 0;white-space:pre-wrap;word-break:break-word}
+.msg.me{margin-left:auto;background:#ff5d8f;color:#fff;border-bottom-right-radius:4px}
+.msg.partner{background:#ffe0e8;border-bottom-left-radius:4px}
+.stamps button{background:#fff;border:1.5px solid #ffd6de;font-size:22px;padding:6px 10px}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px}
+.cal div{padding:8px 2px;border-radius:8px}.cal .has{background:#ffe0e8;font-weight:700}.cal .today{background:#ff5d8f;color:#fff}
+.albumgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.albumgrid img{width:100%;height:150px;object-fit:cover;border-radius:12px}
+.heart{font-size:40px}.meter{height:14px;background:#ffe0e8;border-radius:99px;overflow:hidden}.meter div{height:100%;background:#ff5d8f}
+.chip{cursor:pointer}
+.hidden{display:none}

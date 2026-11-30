@@ -1,69 +1,96 @@
 <!DOCTYPE html>
-<html lang="ja">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>3Dサッカーゲーム - レインボーFC vs ディノFC</title>
-<link rel="stylesheet" href="style.css">
-<!-- Three.js r152: グローバル THREE が使える最後の世代のビルド (r160で three.min.js は削除された) -->
-<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
-</head>
+<html lang="ja"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ふたりの場所 - カップルアプリ</title><link rel="stylesheet" href="style.css"></head>
 <body>
-<div id="game-wrap">
-  <div id="canvas-holder"></div>
-
-  <div id="hud">
-    <div id="scoreboard">
-      <span class="team blue">レインボーFC</span>
-      <span id="score">0 - 0</span>
-      <span class="team red">ディノFC</span>
-    </div>
-    <div id="timer">2:00</div>
-    <div id="possession">ボール：レインボーFC</div>
-  </div>
-
-  <div id="power-wrap">
-    <div id="power-label">シュートパワー</div>
-    <div id="power-bar"><div id="power-fill"></div></div>
-  </div>
-
-  <div id="message">キックオフ！</div>
-
-  <div id="controls">
-    <label>試合時間
-      <select id="matchLength">
-        <option value="60">1分</option>
-        <option value="120" selected>2分</option>
-        <option value="180">3分</option>
-      </select>
-    </label>
-    <label>難易度
-      <select id="difficulty">
-        <option value="easy">やさしい</option>
-        <option value="normal" selected>ふつう</option>
-        <option value="hard">つよい</option>
-      </select>
-    </label>
-    <button id="startBtn" type="button">試合スタート</button>
-    <button id="pauseBtn" type="button">一時停止</button>
-    <button id="restartBtn" type="button">はじめから</button>
-  </div>
-
-  <div id="touch-controls">
-    <div id="joystick"><div id="stick"></div></div>
-    <div id="buttons">
-      <button id="passBtn" type="button">パス</button>
-      <button id="shootBtn" type="button">シュート</button>
-      <button id="sprintBtn" type="button">ダッシュ</button>
-    </div>
-  </div>
-
-  <p id="help">
-    操作：WASD / 矢印キーで移動、Space長押しでシュートため→離して打つ、Xでパス、Shiftでダッシュ。<br>
-    スマホ：左のスティックで移動、右のボタンでパス / シュート / ダッシュ。シュートは長押しでためるよ。
-  </p>
-  <p id="status"></p>
-</div>
-<script src="game.js"></script>
-</body>
-</html>
+<header><h1>💕 ふたりの場所</h1><p>ふたりだけの、あったかい記録</p>
+<div class="muted" style="color:#fff" id="linkStatusTop">まだ連携していません</div></header>
+<main>
+<!-- HOME -->
+<section class="page active" id="page-home">
+<div class="card center"><div id="coupleNames">ふたりの名前を設定してね</div>
+<div class="big" id="daysTogether">—日目</div><div class="muted">付き合ってから</div>
+<div style="margin-top:10px">次の記念日まで <b id="nextAnni">—</b></div>
+<div>次の誕生日まで <b id="nextBirth">—</b></div></div>
+<div class="card"><h2>💗 愛情メーター</h2><div class="meter"><div id="loveBar" style="width:20%"></div></div>
+<p class="center"><span id="loveCount">20</span> ハート</p>
+<button id="sendHeart">❤️ ハートを送る</button><button class="secondary" id="sendHeartPartner">💗 パートナーからもらう（デモ）</button></div>
+<div class="card"><h2>😊 今日の気分チェックイン</h2>
+<div class="row"><div><label>あなたの気分</label><select id="moodMe"><option>😊 最高</option><option>🙂 いい感じ</option><option>😐 ふつう</option><option>😢 ちょっと疲れた</option><option>😡 イライラ</option></select></div>
+<div><label>パートナーの気分</label><select id="moodPartner"><option>😊 最高</option><option>🙂 いい感じ</option><option>😐 ふつう</option><option>😢 ちょっと疲れた</option><option>😡 イライラ</option></select></div></div>
+<button id="saveMood">気分を保存する</button><p id="moodSaved" class="muted"></p></div>
+<div class="card"><h2>📣 今日のふたりへの一言</h2><input id="dailyWord" placeholder="例：今日もありがとう、大好きだよ">
+<button id="saveWord">一言を保存する</button><p id="wordSaved" class="muted"></p>
+<p class="muted">表示切替：<button class="small secondary" id="viewToggle">あなた表示</button>（同じ端末でふたり分を確認できます）</p></div>
+<div class="card"><h2>📅 今日の予定</h2><div id="todayEvents">予定はありません</div></div>
+</section>
+<!-- CHAT -->
+<section class="page" id="page-chat">
+<div class="card"><h2>💬 ふたりだけのトーク</h2><div class="chat" id="chatBox"></div>
+<div class="stamps" id="stamps"></div>
+<div class="row"><input id="chatInput" placeholder="メッセージを入力"><button id="sendChat">送信</button></div>
+<p class="muted">送信したメッセージは「既読」になります。長押しではなく、メッセージ横の「削除」で消せます。</p></div>
+</section>
+<!-- CALENDAR -->
+<section class="page" id="page-cal">
+<div class="card"><h2>📅 共有カレンダー</h2><div class="row"><button class="secondary" id="prevMonth">← 前月</button><b id="calTitle" class="center"></b><button class="secondary" id="nextMonth">翌月 →</button></div>
+<div class="cal" id="calGrid"></div>
+<input type="date" id="evDate"><input id="evTitle" placeholder="予定のタイトル（例：デート）">
+<select id="evKind"><option>デート</option><option>記念日</option><option>誕生日</option><option>その他</option></select>
+<button id="addEvent">予定を追加する</button><div id="eventList"></div></div>
+</section>
+<!-- DIARY -->
+<section class="page" id="page-diary">
+<div class="card"><h2>📖 ふたりの日記</h2><input type="date" id="diaryDate"><input id="diaryTitle" placeholder="タイトル">
+<select id="diaryMood"><option>😊 楽しかった</option><option>🙂 うれしかった</option><option>😢 悲しかった</option><option>😡 けんかした</option><option>💤 のんびり</option></select>
+<textarea id="diaryBody" placeholder="今日の思い出を書こう"></textarea>
+<button id="saveDiary">日記を保存する</button>
+<input id="diarySearch" placeholder="日記を検索（タイトル・本文）"><div id="diaryList"></div></div>
+</section>
+<!-- ALBUM -->
+<section class="page" id="page-album">
+<div class="card"><h2>📷 アルバム</h2><p class="muted">写真はこの端末の中だけに保存されます（localStorage）。たくさん入れると重くなるので、10枚くらいまでにしてね。</p>
+<input type="file" id="photoInput" accept="image/*"><input id="photoComment" placeholder="写真のコメント">
+<button id="addPhoto">写真を追加する</button><div class="albumgrid" id="albumGrid"></div></div>
+</section>
+<!-- MORE -->
+<section class="page" id="page-more">
+<div class="card"><h2>✅ TODO・買い物リスト</h2><input id="todoText" placeholder="やること・買うもの">
+<select id="todoWho"><option>あなた</option><option>パートナー</option><option>ふたり</option></select>
+<button id="addTodo">追加する</button><div id="todoList"></div></div>
+<div class="card"><h2>🌈 やりたいことリスト</h2><input id="bucketText" placeholder="例：海に行きたい、ケーキを作りたい">
+<button id="addBucket">追加する</button><div id="bucketList"></div></div>
+<div class="card"><h2>❓ ふたりの質問</h2><p id="qText"></p><button class="secondary" id="nextQ">別の質問にする</button>
+<input id="qAnswer" placeholder="あなたの回答"><button id="saveQ">回答を保存する</button><div id="qHistory"></div></div>
+<div class="card"><h2>💌 ラブレター</h2><textarea id="letterBody" placeholder="手紙を書こう"></textarea>
+<label>開封日（この日まで相手は読めません）</label><input type="date" id="letterDate">
+<button id="saveLetter">手紙を保存する</button><div id="letterList"></div></div>
+<div class="card"><h2>🎉 記念日管理</h2><input id="anniName" placeholder="記念日の名前（例：付き合った日）"><input type="date" id="anniDate">
+<button id="addAnni">記念日を追加する</button><div id="anniList"></div></div>
+<div class="card"><h2>🚗 デートプラン・アイデア</h2><div id="ideaCats"></div><div id="ideaList"></div></div>
+<div class="card"><h2>🔗 カップルコード連携</h2>
+<div class="row"><div><label>あなたの名前</label><input id="myName" placeholder="あなた"></div><div><label>パートナーの名前</label><input id="partnerName" placeholder="パートナー"></div></div>
+<div class="row"><div><label>付き合った日</label><input type="date" id="annivDate"></div><div><label>あなたの誕生日</label><input type="date" id="myBirth"></div></div>
+<label>パートナーの誕生日</label><input type="date" id="partnerBirth">
+<button id="saveProfile">プロフィールを保存する</button>
+<p>あなたのカップルコード：<b id="myCode" style="font-size:22px">------</b> <button class="small secondary" id="copyCode">コピー</button></p>
+<input id="partnerCode" placeholder="パートナーのコード（6文字）を入力"><button id="linkCode">コードで連携する</button>
+<button class="small danger" id="unlink">連携を解除する</button><p id="linkMsg" class="muted"></p>
+<p class="muted">※このアプリはサーバーがありません。2台のスマホで本当に共有するには、下の「共有データを書き出し」で作ったテキストを相手に送り、相手が「読み込み」に貼ると同じ内容になります。</p></div>
+<div class="card"><h2>💾 データの共有・バックアップ</h2>
+<button id="exportData">共有データを書き出し（コピー）</button><button class="secondary" id="downloadData">ダウンロード</button>
+<textarea id="importText" placeholder="相手からもらった共有データをここに貼る"></textarea>
+<button id="importData">読み込んで共有する</button><p id="ioMsg" class="muted"></p></div>
+<div class="card"><h2>⚙️ その他</h2><button id="sampleData">サンプルで試す</button><button class="danger" id="resetData">データをリセット</button>
+<p class="muted">このアプリはオリジナルのカップルアプリです。Between / COUPPLYなどの他社アプリとは関係ありません。</p></div>
+</section>
+</main>
+<nav class="bottomnav">
+<button data-page="home" class="active"><span>🏠</span>ホーム</button>
+<button data-page="chat"><span>💬</span>トーク</button>
+<button data-page="cal"><span>📅</span>カレンダー</button>
+<button data-page="diary"><span>📖</span>日記</button>
+<button data-page="album"><span>📷</span>アルバム</button>
+<button data-page="more"><span>⋯</span>もっと</button>
+</nav>
+<script src="app.js"></script></body></html>
