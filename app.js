@@ -64,7 +64,7 @@ if(auth){
 // 同期するセクション。アルバム（写真）は1MBの制限を超えるため同期しない（端末内のみ）。
 const SECTIONS={
   profile:['myName','partnerName','anniv','myBirth','partnerBirth'], // code/linkedCode/roomIdは同期しない（端末ごとのローカル情報）
-  home:['love','moodMe','moodPartner','word','moodLog'],
+  home:['moodMe','moodPartner','word','moodLog'],
   chat:['messages'],
   calendar:['events'],
   diary:['diary'],
@@ -230,7 +230,6 @@ function renderHome(){
   $('nextAnni').textContent=best?best.name+'まで あと'+Math.ceil((best.d-new Date())/86400000)+'日':'—';
   const b1=nextOccur(S.myBirth),b2=nextOccur(S.partnerBirth);const nb=[b1,b2].filter(Boolean).sort((a,b)=>a-b)[0];
   $('nextBirth').textContent=nb?'あと'+Math.ceil((nb-new Date())/86400000)+'日':'—';
-  $('loveBar').style.width=Math.min(100,S.love)+'%';$('loveCount').textContent=S.love;
   $('moodSaved').textContent=S.moodMe?('あなた：'+S.moodMe+' ／ パートナー：'+S.moodPartner):'';
   $('wordSaved').textContent=S.word?('「'+S.word+'」'):'';
   $('linkStatusTop').textContent=S.linked?('💕 '+(S.partnerName||'パートナー')+'と連携中（コード：'+(S.roomId||'').toUpperCase()+'）'):'まだ連携していません';
@@ -249,8 +248,6 @@ function renderProfileSettings(){
   if($('pfPartnerBirth'))$('pfPartnerBirth').value=S.partnerBirth||'';
   if($('pfWord'))$('pfWord').value=S.word||'';
 }
-$('sendHeart').onclick=()=>{S.love=Math.min(100,S.love+1);addPetXp(1,1);save()};
-$('sendHeartPartner').onclick=()=>{S.love=Math.min(100,S.love+1);save();alert('パートナーからハートが届きました💗')};
 $('saveMood').onclick=()=>{S.moodMe=$('moodMe').value;S.moodPartner=$('moodPartner').value;S.moodLog.push({date:todayStr(),who:'あなた',mood:S.moodMe},{date:todayStr(),who:'パートナー',mood:S.moodPartner});addPetXp(2,1);save()};
 $('saveWord').onclick=()=>{S.word=$('dailyWord').value.trim();save()};
 $('viewToggle').onclick=()=>{S.view=S.view==='あなた'?'パートナー':'あなた';$('viewToggle').textContent=S.view+'表示';save()};
@@ -389,7 +386,7 @@ function renderPet(){
   room.innerHTML=S.pet.decor.map(id=>{const it=SHOP_ITEMS.find(x=>x.id===id);return it?'<span title="'+it.name+'">'+it.icon+'</span>':''}).join('')||'<span class="muted">まだ何もないよ。小石でかざろう。</span>';
   $('petShop').innerHTML=SHOP_ITEMS.map(it=>{const owned=S.pet.decor.includes(it.id);return '<button class="'+(owned?'secondary':'')+'" onclick="buyDecor(\''+it.id+'\')">'+it.icon+' '+it.name+'（小石'+it.cost+'）'+(owned?'・もちもの':'')+'</button>'}).join('');
 }
-window.buyDecor=id=>{const it=SHOP_ITEMS.find(x=>x.id===id);if(!it)return;if(S.pet.decor.includes(id)){S.pet.decor=S.pet.decor.filter(x=>x!==id);save();return}if(S.pet.pebbles<it.cost){alert('小石が足りないよ。質問に答えたり、ハートを送るとたまるよ');return}S.pet.pebbles-=it.cost;S.pet.decor.push(id);save();showToast(it.name+'をかざったよ')};
+window.buyDecor=id=>{const it=SHOP_ITEMS.find(x=>x.id===id);if(!it)return;if(S.pet.decor.includes(id)){S.pet.decor=S.pet.decor.filter(x=>x!==id);save();return}if(S.pet.pebbles<it.cost){alert('小石が足りないよ。質問に答えたり、日記を書くとたまるよ');return}S.pet.pebbles-=it.cost;S.pet.decor.push(id);save();showToast(it.name+'をかざったよ')};
 // ---------- Emotion tracker (this month) ----------
 function renderMoodChart(){
   const el=$('moodChart');if(!el)return;
