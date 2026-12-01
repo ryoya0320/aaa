@@ -1,12 +1,18 @@
-// Eternity 管理画面 — 管理者専用（読み取り専用・削除のみ）。
+// Eternity 管理画面 — 管理者専用。
 // 管理者は r3815027@gmail.com のみ。それ以外はデータを見せない。
+// 部屋の閲覧・削除に加えて、config（メンテナンス・質問・BAN）を管理する。
 const ADMIN_EMAIL = 'r3815027@gmail.com';
 const $ = id => document.getElementById(id);
 const firebaseConfig = {apiKey:"AIzaSyCfqydG9N6dbmB9mz32TJCeTmrqdr1nb-8",authDomain:"futari-infinity.firebaseapp.com",projectId:"futari-infinity",storageBucket:"futari-infinity.firebasestorage.app",messagingSenderId:"1043800474616",appId:"1:1043800474616:web:e9d37610254433acba4c0d"};
 let db = null, auth = null, currentRoom = null;
+let roomsData = [];
+let maint = {maintenance:false, message:''};
+let qDoc = null; // config/questions {list, todayOverride}。null = まだ保存されていない
+let bans = {uids:[], rooms:[]};
 
 function showToast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3000)}
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function todayStr(){ return new Date().toISOString().slice(0,10); }
 function fmtTime(ts){
   if(!ts)return '—';
   const d = typeof ts === 'number' ? new Date(ts) : (ts.toDate ? ts.toDate() : new Date(ts));
@@ -37,6 +43,7 @@ if(auth){
     st.textContent = '管理者としてログイン中：' + user.email;
     lo.classList.remove('hidden'); area.classList.remove('hidden');
     loadRooms();
+    loadConfig();
   });
 }
 
@@ -60,7 +67,7 @@ async function loadRooms(){
   try{
     const snap = await db.collection('couples').get();
     $('roomCount').textContent = snap.size;
-    if(snap.empty){ list.innerHTML = '<p class="muted">部屋はまだありません</p>'; msg.textContent=''; return; }
+    if(snap.empty){ list.innerHTML = '<p class="muted">部屋はまだありません</p>'; msg.textContent=''; roomsData=[]; renderBanRooms(); return; }
     const rows = [];
     snap.forEach(doc=>{
       const d = doc.data() || {};
@@ -69,6 +76,8 @@ async function loadRooms(){
       rows.push({code: doc.id, msgCount, updated, data: d});
     });
     rows.sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));
+    roomsData = rows;
+    renderBanRooms();
     list.innerHTML = rows.map(r=>
       '<div class="item">🏠 <b>' + esc(r.code.toUpperCase()) + '</b>　メッセージ ' + r.msgCount + '件　<span class="muted">更新：' + esc(r.updated) + '</span><br>' +
       '<button class="small" data-room="' + esc(r.code) + '">内容を見る</button></div>'
@@ -124,3 +133,176 @@ $('deleteRoom').onclick = async ()=>{
     showToast('削除できませんでした。権限かネットを確認してね');
   }
 };
+
+// ---------- config 管理（メンテナンス・質問・BAN） ----------
+// config/questions {list, todayOverride} / config/app {maintenance, message} / config/bans {uids, rooms}
+// 書き込みは管理者のみ（Firestoreルール側で制限）。権限エラーは各カードに表示する。
+const BUILTIN_QUESTIONS = ['初めて会ったとき、相手の第一印象は？','相手の好きなところを3つ教えて','ふたりで行きたい場所はどこ？','理想の休日の過ごし方は？','相手に直してほしいことはある？','一番の思い出は？','相手の料理で一番好きなのは？','10年後、ふたりはどうなっていたい？','相手のどんなところにキュンとした？','最近、相手にありがとうと思ったことは？','ふたりのルールを作るなら何？','相手の誕生日にしたいことは？','一緒にやってみたい趣味は？','相手の寝顔を見たことはある？','けんかしたとき、どう仲直りしたい？','相手の笑顔が一番好きな瞬間は？','ふたりで挑戦したいことは？','相手のことを一番に思い出すものは？','デートで一番楽しかったのは？','相手にサプライズするなら何？','ふたりの記念日にしたいことは？','相手の意外な一面は？','一緒に住むならどんな家がいい？','相手の手料理、点数をつけるなら？','ふたりで見たい映画は？','相手の声で好きな言葉は？','最近のふたりのニュースは？','相手と過ごす一番幸せな時間は？','ふたりの将来の夢は？','相手に今伝えたいことは？','初めてのデート、覚えてる？','相手のどんなところを尊敬してる？','相手と初めて手を繋いだとき、どんな気持ちだった？','ふたりで一番笑った出来事は？','相手の好きな食べ物、全部言える？','雨の日デート、どこに行きたい？','相手に似合うと思う色は？','ふたりで作りたい料理は？','相手の口癖、真似できる？','理想の朝ごはんはどんな感じ？','相手と行くなら、海と山どっち？','ふたりのテーマソングを決めるなら何？','相手の優しさに感動した瞬間は？','いつかふたりで飼いたいペットは？','相手の写真で一番好きなのはどれ？','ふたりで行きたい海外旅行先は？','相手に内緒で準備したいプレゼントは？','寝る前に相手に言いたい一言は？','ふたりで挑戦したいスポーツは？','相手の笑い声、どんな感じ？','思い出の場所にまた行くならどこ？','相手と一緒に見たい景色は？','ふたりの記念日プレゼント、理想は？','相手の好きな季節は？','一緒にカラオケで歌いたい曲は？','相手に甘えたいときはどんなとき？','ふたりで作るなら、どんなお弁当？','相手の頑張ってるところ、知ってる？','100年後も一緒にいたい理由は？','ふたりで見たい星空はどこで？','相手の手、どんな感触？','最近ふたりでハマってることは？','相手にありがとうを100回言うなら、最初は何？','ふたりの「いつもの場所」はどこ？'];
+
+function permErrText(e){
+  return '保存できませんでした。Firestoreの権限（configの書き込みは管理者のみ）かネットを確認してね' + (e && e.code ? '（' + e.code + '）' : '');
+}
+
+async function loadConfig(){
+  try{
+    const [appSnap, qSnap, banSnap] = await Promise.all([
+      db.collection('config').doc('app').get(),
+      db.collection('config').doc('questions').get(),
+      db.collection('config').doc('bans').get(),
+    ]);
+    const ad = appSnap.exists ? (appSnap.data() || {}) : {};
+    maint = {maintenance: !!ad.maintenance, message: ad.message || ''};
+    renderMaint();
+    if(qSnap.exists){
+      const qd = qSnap.data() || {};
+      qDoc = {list: Array.isArray(qd.list) ? qd.list.filter(x=>typeof x==='string' && x.trim()) : [], todayOverride: (qd.todayOverride && typeof qd.todayOverride==='object') ? qd.todayOverride : null};
+    }else qDoc = null;
+    renderQuestions();
+    const bd = banSnap.exists ? (banSnap.data() || {}) : {};
+    bans = {uids: Array.isArray(bd.uids) ? bd.uids : [], rooms: Array.isArray(bd.rooms) ? bd.rooms : []};
+    renderBans();
+  }catch(e){
+    console.warn('loadConfig failed', e);
+    const t = '読み込めませんでした。Firestoreの権限かネットを確認してね' + (e && e.code ? '（' + e.code + '）' : '');
+    $('maintState').textContent = t;
+    $('qOverrideState').textContent = t;
+    $('banMsg').textContent = t;
+  }
+}
+
+// --- メンテナンス ---
+function renderMaint(){
+  $('maintState').textContent = maint.maintenance ? '🛠️ メンテナンス中' : '通常運転';
+  $('maintToggle').checked = !!maint.maintenance;
+  if(document.activeElement !== $('maintMsg'))$('maintMsg').value = maint.message || '';
+}
+$('maintSave').onclick = async ()=>{
+  const next = {maintenance: $('maintToggle').checked, message: $('maintMsg').value.trim()};
+  try{
+    await db.collection('config').doc('app').set(next);
+    maint = next; renderMaint();
+    $('maintSaveMsg').textContent = '保存しました';
+    showToast(next.maintenance ? 'メンテナンス中にしました' : 'メンテナンスを終了しました');
+  }catch(e){ console.warn('maint save failed', e); $('maintSaveMsg').textContent = permErrText(e); }
+};
+
+// --- 質問の管理 ---
+function renderQuestions(){
+  const listEl = $('qAdminList'), seedBtn = $('qSeedBtn'), ovEl = $('qOverrideState'), clearBtn = $('qClearOverride');
+  if(!qDoc){
+    ovEl.textContent = '質問リストはまだ保存されていません。アプリは内蔵の質問（' + BUILTIN_QUESTIONS.length + '問）を使っています。';
+    seedBtn.classList.remove('hidden'); clearBtn.classList.add('hidden');
+    listEl.innerHTML = '<p class="muted">「初期リストを保存する」で、内蔵の質問リストを保存して編集できるようにできます。</p>';
+    return;
+  }
+  seedBtn.classList.add('hidden');
+  const ov = qDoc.todayOverride;
+  if(ov && ov.date === todayStr() && ov.question){
+    ovEl.textContent = '今日の質問（指定中）：「' + ov.question + '」';
+    clearBtn.classList.remove('hidden');
+  }else{
+    ovEl.textContent = '今日の指定はありません（日付で自動的に選ばれます）';
+    clearBtn.classList.add('hidden');
+  }
+  listEl.innerHTML = qDoc.list.map((q,i)=>
+    '<div class="item">' + (i+1) + '. ' + esc(q) + '<br>' +
+    '<button class="small" data-qact="today" data-qidx="' + i + '">今日の質問に設定</button>' +
+    '<button class="small danger" data-qact="del" data-qidx="' + i + '">削除</button></div>'
+  ).join('') || '<p class="muted">質問がありません。追加してね。</p>';
+  listEl.querySelectorAll('[data-qact]').forEach(b=>b.onclick=()=>questionAction(b.dataset.qact, parseInt(b.dataset.qidx,10)));
+}
+async function saveQuestions(msg){
+  try{
+    await db.collection('config').doc('questions').set({list: qDoc.list, todayOverride: qDoc.todayOverride || null});
+    renderQuestions();
+    $('qAdminMsg').textContent = msg || '保存しました';
+  }catch(e){ console.warn('questions save failed', e); $('qAdminMsg').textContent = permErrText(e); }
+}
+async function questionAction(act, idx){
+  if(!qDoc || !qDoc.list[idx])return;
+  if(act === 'del'){
+    if(!confirm('質問「' + qDoc.list[idx] + '」を削除しますか？'))return;
+    qDoc.list.splice(idx, 1);
+    await saveQuestions('質問を削除しました');
+  }else if(act === 'today'){
+    qDoc.todayOverride = {date: todayStr(), question: qDoc.list[idx]};
+    await saveQuestions('今日の質問に設定しました');
+    showToast('今日の質問を設定しました');
+  }
+}
+$('qAddBtn').onclick = async ()=>{
+  const v = $('qAddInput').value.trim();
+  if(!v){ $('qAdminMsg').textContent = '質問を入力してね'; return; }
+  if(!qDoc)qDoc = {list: [], todayOverride: null};
+  qDoc.list.push(v);
+  $('qAddInput').value = '';
+  await saveQuestions('質問を追加しました');
+};
+$('qSeedBtn').onclick = async ()=>{
+  qDoc = {list: [...BUILTIN_QUESTIONS], todayOverride: null};
+  await saveQuestions('初期リストを保存しました（' + BUILTIN_QUESTIONS.length + '問）');
+};
+$('qClearOverride').onclick = async ()=>{
+  if(!qDoc)return;
+  qDoc.todayOverride = null;
+  await saveQuestions('今日の指定を解除しました');
+};
+
+// --- BAN管理 ---
+function renderBans(){
+  const el = $('banList');
+  const uids = bans.uids.map(u=>'<div class="item">👤 ' + esc(u) + ' <button class="small secondary" data-unban-uid="' + esc(u) + '">解除</button></div>').join('');
+  const rooms = bans.rooms.map(r=>'<div class="item">🏠 部屋 ' + esc(String(r).toUpperCase()) + ' <button class="small secondary" data-unban-room="' + esc(r) + '">解除</button></div>').join('');
+  el.innerHTML = (uids + rooms) || '<p class="muted">BAN中のユーザー・部屋はありません</p>';
+  el.querySelectorAll('[data-unban-uid]').forEach(b=>b.onclick=()=>toggleBanUid(b.dataset.unbanUid));
+  el.querySelectorAll('[data-unban-room]').forEach(b=>b.onclick=()=>toggleBanRoom(b.dataset.unbanRoom));
+  renderBanRooms();
+}
+function renderBanRooms(){
+  const el = $('banRoomList');
+  if(!el)return;
+  if(!roomsData.length){ el.innerHTML = '<p class="muted">部屋はまだありません</p>'; return; }
+  el.innerHTML = roomsData.map(r=>{
+    const roomBanned = bans.rooms.map(x=>String(x).toLowerCase()).includes(String(r.code).toLowerCase());
+    const members = (r.data && r.data.members && typeof r.data.members === 'object') ? r.data.members : {};
+    const mKeys = Object.keys(members);
+    const mHtml = mKeys.length ? mKeys.map(uidKey=>{
+      const m = members[uidKey] || {};
+      const banned = bans.uids.includes(uidKey);
+      return '<div class="item">👤 ' + esc(m.name || '（名前なし）') + '　' + esc(m.email || '（メール不明）') +
+        '<br><span class="muted">uid: ' + esc(uidKey) + ' ／ 最終アクセス：' + esc(fmtTime(m.lastSeen)) + '</span>' +
+        (banned ? ' <span class="pill">BAN中</span>' : '') +
+        '<br><button class="small ' + (banned ? 'secondary' : 'danger') + '" data-ban-uid="' + esc(uidKey) + '">' + (banned ? 'BANを解除する' : 'このユーザーをBANする') + '</button></div>';
+    }).join('') : '<p class="muted">メンバー情報なし（旧バージョンで作られた部屋です）</p>';
+    return '<div class="item">🏠 <b>' + esc(String(r.code).toUpperCase()) + '</b>' +
+      (roomBanned ? ' <span class="pill">部屋BAN中</span>' : '') +
+      '<br><button class="small ' + (roomBanned ? 'secondary' : 'danger') + '" data-ban-room="' + esc(r.code) + '">' + (roomBanned ? '部屋のBANを解除する' : 'この部屋をBANする') + '</button>' +
+      mHtml + '</div>';
+  }).join('');
+  el.querySelectorAll('[data-ban-uid]').forEach(b=>b.onclick=()=>toggleBanUid(b.dataset.banUid));
+  el.querySelectorAll('[data-ban-room]').forEach(b=>b.onclick=()=>toggleBanRoom(b.dataset.banRoom));
+}
+async function saveBans(msg){
+  try{
+    await db.collection('config').doc('bans').set({uids: bans.uids, rooms: bans.rooms});
+    renderBans();
+    $('banMsg').textContent = msg || '保存しました';
+  }catch(e){ console.warn('bans save failed', e); $('banMsg').textContent = permErrText(e); }
+}
+async function toggleBanUid(uidKey){
+  const i = bans.uids.indexOf(uidKey);
+  if(i >= 0){ bans.uids.splice(i, 1); await saveBans('ユーザーのBANを解除しました'); showToast('BANを解除しました'); }
+  else{
+    if(!confirm('このユーザー（' + uidKey + '）をBANしますか？\nアプリを使えなくなります。'))return;
+    bans.uids.push(uidKey); await saveBans('ユーザーをBANしました'); showToast('BANしました');
+  }
+}
+async function toggleBanRoom(code){
+  const c = String(code).toLowerCase();
+  const i = bans.rooms.map(x=>String(x).toLowerCase()).indexOf(c);
+  if(i >= 0){ bans.rooms.splice(i, 1); await saveBans('部屋のBANを解除しました'); showToast('部屋のBANを解除しました'); }
+  else{
+    if(!confirm('部屋「' + c.toUpperCase() + '」をBANしますか？\nこの部屋のふたりはアプリを使えなくなります。'))return;
+    bans.rooms.push(c); await saveBans('部屋をBANしました'); showToast('部屋をBANしました');
+  }
+}

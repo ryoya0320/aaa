@@ -12,7 +12,7 @@
 </style></head>
 <body>
 <div id="toast" class="toast" role="status"></div>
-<header><h1>Eternity 管理画面</h1><p>カップルアプリの管理者ページ（閲覧のみ）</p></header>
+<header><h1>Eternity 管理画面</h1><p>カップルアプリの管理者ページ（部屋の閲覧・メンテナンス・質問・BANの管理）</p></header>
 <main style="max-width:720px">
 <div class="card"><h2>👤 管理者ログイン</h2>
 <p id="adminStatus" class="muted">ログインしていません</p>
@@ -24,6 +24,23 @@
 <p>ふたりの部屋の数：<span class="stat" id="roomCount">—</span></p>
 <button id="reloadRooms">一覧を更新する</button>
 <p id="adminMsg" class="muted"></p></div>
+<div class="card"><h2>🛠️ メンテナンス</h2>
+<p>現在の状態：<b id="maintState">読み込み中…</b></p>
+<div class="notif-row"><label><input type="checkbox" id="maintToggle"> メンテナンス中にする</label></div>
+<label>ユーザーへのメッセージ</label><input id="maintMsg" placeholder="メンテナンス中です。少し待ってね">
+<button id="maintSave">メンテナンス設定を保存する</button><p id="maintSaveMsg" class="muted"></p>
+<p class="muted">メンテナンス中は、管理者以外のユーザーにメンテナンス画面が表示されます。管理者はそのままアプリを使えます。</p></div>
+<div class="card"><h2>❓ 質問の管理</h2>
+<p class="muted">ふたりタイムの質問は毎日、日にちで自動的に選ばれます。「今日の質問に設定」すると、その日だけその質問になります。</p>
+<p id="qOverrideState" class="muted">読み込み中…</p>
+<button class="small secondary hidden" id="qClearOverride">今日の指定を解除する</button>
+<div class="row"><input id="qAddInput" placeholder="新しい質問を入力"><button id="qAddBtn">追加する</button></div>
+<button class="secondary hidden" id="qSeedBtn">初期リストを保存する</button>
+<div id="qAdminList"></div><p id="qAdminMsg" class="muted"></p></div>
+<div class="card"><h2>🚫 BAN管理</h2>
+<p class="muted">BANすると、そのユーザー／部屋はアプリを使えなくなります（管理者は除く）。解除はいつでもできます。</p>
+<h3>BAN中のリスト</h3><div id="banList"></div>
+<h3>部屋とメンバー</h3><div id="banRoomList"></div><p id="banMsg" class="muted"></p></div>
 <div class="card"><h2>🏠 部屋一覧</h2><div id="roomList" class="room-list"><p class="muted">読み込み中…</p></div></div>
 <div class="card hidden" id="roomDetailCard"><h2>🔍 部屋の内容（読み取り専用）</h2>
 <p>部屋コード：<b id="detailCode"></b></p>

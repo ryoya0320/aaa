@@ -113,3 +113,9 @@ button:disabled{opacity:.55}
 #confettiLayer{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:90}
 .confetti-piece{position:absolute;top:-12px;width:9px;height:14px;border-radius:2px;animation:confettifall 1.5s ease-in forwards}
 @keyframes confettifall{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(105vh) rotate(560deg);opacity:.7}}
+/* Full-screen views: maintenance / banned */
+.fullscreen-view{position:fixed;inset:0;background:linear-gradient(180deg,#fff0f3,#fff5f6);z-index:200;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
+.fullscreen-view.hidden{display:none}
+.fs-inner{max-width:420px}
+.fs-inner h2{font-size:24px;color:#ff5d8f}
+.fs-mochi{width:150px;height:126px;margin:0 auto 8px;display:block}

@@ -13,6 +13,20 @@
 <body>
 <div id="toast" class="toast" role="status"></div>
 <div id="confettiLayer" aria-hidden="true"></div>
+<div id="maintenanceView" class="fullscreen-view hidden" role="alertdialog" aria-label="メンテナンス中">
+<div class="fs-inner">
+<svg class="fs-mochi" viewBox="0 0 120 100" aria-hidden="true"><ellipse cx="60" cy="58" rx="42" ry="36" fill="#fff8e7" stroke="#f2c9a0" stroke-width="3"/><circle cx="44" cy="52" r="5" fill="#4a2c35"/><circle cx="76" cy="52" r="5" fill="#4a2c35"/><circle cx="34" cy="64" r="6" fill="#ffb3c6" opacity="0.8"/><circle cx="86" cy="64" r="6" fill="#ffb3c6" opacity="0.8"/><path d="M52 66 Q60 73 68 66" stroke="#4a2c35" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+<h2>🛠️ メンテナンス中</h2>
+<p id="maintenanceMsg">メンテナンス中です。少し待ってね</p>
+<p class="muted">終わったら自動で戻るよ</p>
+</div></div>
+<div id="banView" class="fullscreen-view hidden" role="alertdialog" aria-label="利用停止中">
+<div class="fs-inner">
+<svg class="fs-mochi" viewBox="0 0 120 100" aria-hidden="true"><ellipse cx="60" cy="58" rx="42" ry="36" fill="#fff8e7" stroke="#f2c9a0" stroke-width="3"/><circle cx="44" cy="52" r="5" fill="#4a2c35"/><circle cx="76" cy="52" r="5" fill="#4a2c35"/><circle cx="34" cy="64" r="6" fill="#ffb3c6" opacity="0.8"/><circle cx="86" cy="64" r="6" fill="#ffb3c6" opacity="0.8"/><path d="M52 70 Q60 64 68 70" stroke="#4a2c35" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+<h2>利用停止中</h2>
+<p>このアカウントは利用を停止されています。</p>
+<p class="muted">心当たりがない場合は管理者に連絡してね</p>
+</div></div>
 <header><h1><svg class="logo-mark" viewBox="0 0 100 40" aria-hidden="true"><text x="50" y="32" font-size="34" font-weight="bold" fill="#fff" text-anchor="middle">&#8734;</text></svg> Eternity</h1><p>ふたりだけの、あったかい記録</p>
 <div class="muted" style="color:#fff" id="linkStatusTop">まだ連携していません</div>
 <div class="muted" style="color:#fff" id="syncStatus">同期：オフライン（この端末だけに保存）</div></header>
