@@ -3,6 +3,14 @@
 // 注意：このファイルは index.html と同じ場所（リポジトリのルート）に置く必要があります。
 const APP_URL = 'https://ryoya0320.github.io/aaa/';
 
+// 新しい版が来たらすぐ切り替える（古い通知ワーカーが残らないように）
+self.addEventListener('install', function (event) {
+  self.skipWaiting();
+});
+self.addEventListener('activate', function (event) {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener('push', function (event) {
   let data = {};
   try {

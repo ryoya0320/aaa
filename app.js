@@ -1,5 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
+const APP_VERSION='2026-12-01-calls'; // アプリの版（状態チェックに表示。更新したらここも変える）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -99,8 +100,8 @@ if(auth){
     saveLocal();updateAuthUI();
     startConfigListeners(); // ログイン状態でconfigの読み直し（権限エラーからの回復）
     applyAccessState();
-    if(user){ if(S.linked&&S.roomId)startSync(); maybeRegisterPush(); }
-    else setSyncStatus('同期するにはログインしてね');
+    if(user){ if(S.linked&&S.roomId)startSync(); maybeRegisterPush(); ensurePushRegistration(true); startCallListener(); }
+    else { setSyncStatus('同期するにはログインしてね'); stopCallListener(); }
     updatePushUI();renderDiag();refreshMyPushState(true);
   });
 }
@@ -131,6 +132,7 @@ function isStandaloneApp(){return !!((window.matchMedia&&matchMedia('(display-mo
 function updateIosHint(){const el=$('iosPushHint');if(el)el.classList.toggle('hidden',!(isIosDevice()&&!isStandaloneApp()))}
 function updatePushUI(){
   updateIosHint();
+  renderPushBanner();
   const el=$('pushStatus');if(!el)return;
   let text;
   if(!pushSupported())text='プッシュ通知：このブラウザは対応していません（iPhoneはホーム画面に追加してから開いてね）';
@@ -138,6 +140,54 @@ function updatePushUI(){
   else if(pushSubSaved)text='プッシュ通知：有効';
   else text='プッシュ通知：未設定';
   el.textContent=text;
+}
+// ---------- 通知を有効にする案内（バナー＋通知カードの案内行） ----------
+// 「アプリを開いたときだけメッセージが来る」状態を防ぐため、通知が未設定ならホームで案内する。
+const PUSH_BANNER_DISMISS_KEY='eternity-pushbanner-dismiss';
+function pushBannerDismissed(){
+  try{const t=+localStorage.getItem(PUSH_BANNER_DISMISS_KEY)||0;return Date.now()-t<3*86400000}catch(e){return false}
+}
+function pushGuideState(){
+  // 'ok'（有効）/ 'ask'（許可を聞ける）/ 'denied'（許可されていない）/ 'homescreen'（iOSでホーム画面から開いていない）/ 'unsupported' / null（案内不要）
+  if(!auth||!auth.currentUser||!S.linked||!getRoomId())return null; // ログイン＋連携がそろうまでは出さない
+  if(isIosDevice()&&!isStandaloneApp())return 'homescreen';
+  if(!pushSupported())return 'unsupported';
+  if(Notification.permission==='denied')return 'denied';
+  if(Notification.permission==='granted')return pushSubSaved?'ok':'ask'; // 許可済みで購読がなければ登録を促す（通常は自己修復で自動登録される）
+  return 'ask';
+}
+function renderPushBanner(){
+  const banner=$('pushBanner'),guide=$('pushGuide');
+  if(!banner&&!guide)return;
+  const st=pushGuideState();
+  const texts={
+    ask:'🔔 通知を有効にすると、メッセージが届いたときにすぐ知らせられるよ。アプリを閉じていても届くようになるよ。',
+    denied:'🔔 通知が許可されていないよ。iPhoneの「設定」→「通知」→「Eternity」で通知を許可してね。許可したらこのアプリを開き直してね。',
+    homescreen:'🔔 通知はホーム画面のアイコンから開いたときだけ届くよ。Safariの共有ボタンから「ホーム画面に追加」して、そのアイコンから開いてね。',
+    unsupported:'🔔 この開き方では通知が使えないよ。ホーム画面に追加して、そのアイコンから開いてね。'
+  };
+  const show=st&&st!=='ok';
+  if(guide){guide.textContent=show?texts[st]:'';guide.classList.toggle('hidden',!show)}
+  if(banner){
+    const showBanner=show&&!pushBannerDismissed();
+    banner.classList.toggle('hidden',!showBanner);
+    if(showBanner){
+      const t=$('pushBannerText');if(t)t.textContent=texts[st];
+      const b=$('pushBannerEnable');if(b)b.classList.toggle('hidden',st!=='ask');
+    }
+  }
+}
+async function enablePush(){
+  if(!pushSupported()){showToast('このブラウザはプッシュ通知に対応していません。iPhoneはホーム画面に追加してから開いてね');updatePushUI();return}
+  if(!auth||!auth.currentUser){showToast('プッシュ通知にはログインが必要だよ');return}
+  if(!S.linked||!getRoomId()){showToast('まず招待リンクかコードで連携してね');return}
+  try{
+    const p=await Notification.requestPermission();
+    if(p!=='granted'){showToast('通知が許可されなかったよ');updatePushUI();refreshMyPushState(true);return}
+    const ok=await registerPushSubscription();
+    showToast(ok?'プッシュ通知を有効にしたよ':'プッシュ通知を設定できませんでした。ネットを確認してね');
+  }catch(e){showToast('プッシュ通知を設定できませんでした');updatePushUI()}
+  refreshMyPushState(true);
 }
 // ---------- 状態チェック（診断） ----------
 // 同期や通知が届かないとき、何が足りないか一目で分かるようにする。
@@ -153,6 +203,7 @@ function writeDiagRows(){
   set('diagPushMe',myPushState);
   set('diagPushPartner',partnerPushSubscription()?'登録あり':'まだ登録なし');
   set('diagPushResult',lastPushResult?((lastPushResult.ok?'成功':'失敗：'+lastPushResult.detail)+'（'+fmtHHMM(lastPushResult.at)+'）'):'まだ送信していません');
+  set('diagVersion',APP_VERSION);
   updateIosHint();
 }
 let lastPushStateRefreshAt=0;
@@ -200,14 +251,15 @@ async function postPush(subscription,title,body){
   return {ok:r.ok,status:r.status,detail,text:r.text};
 }
 let lastEnsurePushAt=0;
-async function ensurePushRegistration(){
-  // 同期が成功するたびに、自分の購読が部屋（pushSubs）に最新で入っているか確かめる
+async function ensurePushRegistration(force){
+  // 同期が成功するたび／ログイン・連携直後に、自分の購読が部屋（pushSubs）に最新で入っているか確かめる。
+  // 許可済みなのに購読がない／古い場合は、操作なしで自動で登録し直す（自己修復）。
   try{
     if(!pushSupported()||!auth||!auth.currentUser||!S.uid)return;
     if(!S.linked||!getRoomId())return;
     if(Notification.permission!=='granted')return;
     const now=Date.now();
-    if(now-lastEnsurePushAt<15000)return;
+    if(!force&&now-lastEnsurePushAt<15000)return;
     lastEnsurePushAt=now;
     const reg=await registerSW();
     const sub=await reg.pushManager.getSubscription();
@@ -335,8 +387,8 @@ function applyAccessState(){
   const mv=$('maintenanceView'),bv=$('banView');
   if(mv){mv.classList.toggle('hidden',!maint);const mm=$('maintenanceMsg');if(mm)mm.textContent=appConfig.message||'メンテナンス中です。少し待ってね'}
   if(bv)bv.classList.toggle('hidden',!banned);
-  if(banned){stopSync();setSyncStatus('利用停止中')}
-  else if(maint){stopSync();setSyncStatus('メンテナンス中')}
+  if(banned){stopSync();stopCallListener();endCallLocal('ended',true);setSyncStatus('利用停止中')}
+  else if(maint){stopSync();stopCallListener();endCallLocal('ended',true);setSyncStatus('メンテナンス中')}
   else if(S.linked&&auth&&auth.currentUser&&!syncStarted){startSync()}
 }
 function stopConfigListeners(){configUnsubs.forEach(u=>{try{u()}catch(e){}});configUnsubs=[]}
@@ -562,7 +614,7 @@ function startSync(){
         if(applied){
           normalizeState();
           lastPushed=sectionSnapshot();
-          const newPartner=(S.messages||[]).filter(m=>!oldMsgIds.has(m.id)&&!isMineMsg(m));
+          const newPartner=(S.messages||[]).filter(m=>!oldMsgIds.has(m.id)&&!isMineMsg(m)&&m.type!=='call');
           saveLocal();renderAll();
           if(newPartner.length)onPartnerMessage(msgPreview(newPartner[newPartner.length-1]));
           else showToast('相手のデータが届きました');
@@ -589,8 +641,8 @@ function startSync(){
       }
       if(applied){
         normalizeState();
-        // 相手からの新しいメッセージがあれば通知する
-        const newPartner=(S.messages||[]).filter(m=>!oldMsgIds.has(m.id)&&!isMineMsg(m));
+        // 相手からの新しいメッセージがあれば通知する（通話のシステムメッセージは除く）
+        const newPartner=(S.messages||[]).filter(m=>!oldMsgIds.has(m.id)&&!isMineMsg(m)&&m.type!=='call');
         saveLocal();renderAll();
         if(newPartner.length)onPartnerMessage(msgPreview(newPartner[newPartner.length-1]));
         showToast('相手のデータを読み込みました');
@@ -621,7 +673,7 @@ window.addEventListener('offline',()=>setSyncStatus('オフライン（この端
 function createInvite(){
   const code=makeCode();
   S.roomId=code.toLowerCase();S.linked=true;
-  touchMember();save();startSync();maybeRegisterPush();applyAccessState();
+  touchMember();save();startSync();maybeRegisterPush();ensurePushRegistration(true);startCallListener();applyAccessState();
   showToast('招待リンクを作ったよ。パートナーに送ってね');
 }
 // 参加する側：コードを1回だけ入れる
@@ -629,7 +681,7 @@ function joinRoom(code){
   const c=String(code||'').trim().toUpperCase();
   if(c.length!==6){$('linkMsg').textContent='6文字のコードを入れてね';return false}
   S.roomId=c.toLowerCase();S.linked=true;
-  touchMember();save();startSync();maybeRegisterPush();applyAccessState();
+  touchMember();save();startSync();maybeRegisterPush();ensurePushRegistration(true);startCallListener();applyAccessState();
   $('linkMsg').textContent='連携しました💕 同期を始めます…';
   return true;
 }
@@ -723,7 +775,15 @@ $('saveWord').onclick=()=>{S.word=$('dailyWord').value.trim();save()};
 // chat（Instagram DM風：吹き出し・既読・入力中・リアクション・返信・写真/動画/ボイス）
 function myChatId(){return S.uid||'me-local'}
 function isMineMsg(m){if(!m||typeof m!=='object')return false;if(m.from)return m.from===myChatId();return m.who==='me'}
-function msgPreview(m){if(!m)return'';if(m.type==='photo')return'写真を送りました';if(m.type==='video')return'動画を送りました';if(m.type==='audio')return'ボイスメッセージを送りました';return m.text||''}
+function callText(m){
+  const kind=m.callKind==='video'?'ビデオ通話':'通話';
+  const icon=m.callKind==='video'?'📹':'📞';
+  if(m.outcome==='completed')return icon+' '+kind+' '+fmtDur(m.durationSec||0);
+  if(m.outcome==='missed')return isMineMsg(m)?'📞 応答がありませんでした':'📞 不在着信';
+  if(m.outcome==='declined')return '📞 通話をキャンセルしました';
+  return icon+' '+kind;
+}
+function msgPreview(m){if(!m)return'';if(m.type==='photo')return'写真を送りました';if(m.type==='video')return'動画を送りました';if(m.type==='audio')return'ボイスメッセージを送りました';if(m.type==='call')return callText(m);return m.text||''}
 function msgTs(m){if(m&&typeof m.ts==='number')return m.ts;const d=new Date((m&&m.date)||todayStr());return isNaN(d)?0:d.getTime()}
 function fmtClock(ts){const d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
 function dateLabel(ds){if(ds===todayStr())return'今日';const yd=new Date(Date.now()-86400000);const y=yd.getFullYear()+'-'+String(yd.getMonth()+1).padStart(2,'0')+'-'+String(yd.getDate()).padStart(2,'0');if(ds===y)return'昨日';const d=new Date(ds);return isNaN(d)?ds:(d.getMonth()+1)+'月'+d.getDate()+'日'}
@@ -1001,9 +1061,10 @@ function renderChat(){
   msgs.forEach((m,i)=>{
     const d=m.date||todayStr();
     if(d!==lastDate){lastDate=d;h+='<div class="date-sep">'+esc(dateLabel(d))+'</div>'}
+    if(m.type==='call'){h+='<div class="call-sep">'+esc(callText(m))+'　'+fmtClock(msgTs(m))+'</div>';return}
     const prev=msgs[i-1],next=msgs[i+1];
-    const groupFirst=!prev||isMineMsg(prev)!==isMineMsg(m)||(prev.date||todayStr())!==d||(msgTs(m)-msgTs(prev))>5*60000;
-    const groupLast=!next||isMineMsg(next)!==isMineMsg(m)||(next.date||todayStr())!==d||(msgTs(next)-msgTs(m))>5*60000;
+    const groupFirst=!prev||prev.type==='call'||isMineMsg(prev)!==isMineMsg(m)||(prev.date||todayStr())!==d||(msgTs(m)-msgTs(prev))>5*60000;
+    const groupLast=!next||next.type==='call'||isMineMsg(next)!==isMineMsg(m)||(next.date||todayStr())!==d||(msgTs(next)-msgTs(m))>5*60000;
     h+=bubbleHtml(m,groupFirst,groupLast);
     if(groupLast){
       h+='<div class="msg-meta '+(isMineMsg(m)?'me':'partner')+'">'+fmtClock(msgTs(m))+(i===lastReadShown?'　既読':'')+'</div>';
@@ -1143,8 +1204,8 @@ $('attachBtn').onclick=()=>openFilePicker('file');
 $('chatFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';handleChatFile(f)});
 $('replyCancel').onclick=clearReply;
 $('chatBack').onclick=()=>switchPage('home');
-$('callBtn').onclick=()=>showToast('通話はまだできないよ');
-$('videoBtn').onclick=()=>showToast('通話はまだできないよ');
+$('callBtn').onclick=()=>startCall('audio');
+$('videoBtn').onclick=()=>startCall('video');
 $('micBtn').onclick=startRecording;
 $('recCancel').onclick=()=>stopRecording(false);
 $('recSend').onclick=()=>stopRecording(true);
@@ -1254,6 +1315,365 @@ window.delMsg=id=>{
 })();
 $('mediaViewerClose').onclick=()=>{$('mediaViewer').classList.add('hidden');$('mediaViewerImg').src=''};
 $('mediaViewer').addEventListener('click',e=>{if(e.target.id==='mediaViewer')$('mediaViewerClose').click()});
+
+// ---------- 音声・ビデオ通話（WebRTC） ----------
+// シグナリングは Firestore の couples/{code}/calls/{callId} を使う（offer/answer/ICE候補）。
+// STUNだけではつながらない回線もあるため、公開TURN（OpenRelay）を予備として入れる。
+const ICE_SERVERS=[
+  {urls:'stun:stun.l.google.com:19302'},
+  {urls:'stun:stun1.l.google.com:19302'},
+  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443'],username:'openrelayproject',credential:'openrelayproject'}
+];
+let callCtx=null; // 通話中の状態 {id,role,type,pc,localStream,remoteStream,connectedAt,unsubs,pendingCandidates,facing,muted,camOff,finished,timerIv,ringTimeout,peerName}
+let incomingCall=null; // 着信中 {id,data,timeout,unsub}
+let callsUnsub=null;
+const handledCallIds=new Set();
+function callsRef(){const room=getRoomId();return (room&&db)?db.collection('couples').doc(room).collection('calls'):null}
+function startCallListener(){
+  stopCallListener();
+  if(!firebaseReady||!db||!auth||!auth.currentUser||!S.linked||!getRoomId())return;
+  if(isBanned()||(appConfig.maintenance&&!isOwner()))return;
+  const ref=callsRef();if(!ref||typeof ref.onSnapshot!=='function')return;
+  try{callsUnsub=ref.onSnapshot(snap=>{
+    snap.forEach(doc=>{
+      const d=doc.data()||{};
+      if(d.from===myChatId())return;
+      if(d.status!=='ringing')return;
+      if(typeof d.createdAt!=='number'||Date.now()-d.createdAt>60000)return;
+      if(handledCallIds.has(doc.id))return;
+      handledCallIds.add(doc.id);
+      if(callCtx||incomingCall){
+        // 通話中は自動で断る（話し中）
+        ref.doc(doc.id).update({status:'declined',reason:'busy',endedAt:Date.now()}).catch(()=>{});
+        return;
+      }
+      showIncoming(doc.id,d);
+    });
+  },err=>console.warn('calls listener',err))}catch(e){console.warn('calls listener start failed',e)}
+}
+function stopCallListener(){if(callsUnsub){try{callsUnsub()}catch(e){}callsUnsub=null}hideIncoming()}
+// --- 着信 ---
+let ringIv=null,vibIv=null;
+function startRingtone(){
+  stopRingtone();
+  const beep=()=>{tone(880,0.3,'sine',0.12);tone(660,0.3,'sine',0.12,null,0.35)};
+  beep();ringIv=setInterval(beep,2000);
+  if(navigator.vibrate){try{navigator.vibrate([400,200,400])}catch(e){}vibIv=setInterval(()=>{try{navigator.vibrate([400,200,400])}catch(e){}},2000)}
+}
+function stopRingtone(){if(ringIv)clearInterval(ringIv);ringIv=null;if(vibIv)clearInterval(vibIv);vibIv=null;if(navigator.vibrate){try{navigator.vibrate(0)}catch(e){}}}
+function showIncoming(id,data){
+  incomingCall={id,data,timeout:null,unsub:null};
+  const nm=$('incomingName');if(nm)nm.textContent=data.fromName||S.partnerName||'パートナー';
+  const kd=$('incomingKind');if(kd)kd.textContent=data.type==='video'?'ビデオ通話':'音声通話';
+  const v=$('incomingCall');if(v)v.classList.remove('hidden');
+  startRingtone();
+  const ref=callsRef();
+  if(ref){
+    incomingCall.unsub=ref.doc(id).onSnapshot(snap=>{
+      if(!incomingCall||incomingCall.id!==id)return;
+      if(!snap.exists){hideIncoming();return}
+      const d=snap.data()||{};
+      if(d.status!=='ringing')hideIncoming(); // 発信側がキャンセル／不在着信にした
+    },()=>{});
+  }
+  const remain=Math.max(1000,45000-(Date.now()-(data.createdAt||Date.now())));
+  incomingCall.timeout=setTimeout(()=>{hideIncoming()},remain); // 発信側が不在着信にする
+}
+function hideIncoming(){
+  if(incomingCall){
+    if(incomingCall.timeout)clearTimeout(incomingCall.timeout);
+    if(incomingCall.unsub){try{incomingCall.unsub()}catch(e){}}
+    incomingCall=null;
+  }
+  const v=$('incomingCall');if(v)v.classList.add('hidden');
+  stopRingtone();
+}
+function declineCallDoc(id){
+  const ref=callsRef();
+  if(ref)ref.doc(id).update({status:'declined',endedAt:Date.now()}).catch(()=>{});
+  scheduleCallDocDelete(id);
+}
+function declineCall(){
+  const inc=incomingCall;if(!inc)return;
+  const id=inc.id;
+  hideIncoming();
+  declineCallDoc(id);
+}
+// --- 通話の共通処理 ---
+async function getCallMedia(type){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('unsupported');
+  return navigator.mediaDevices.getUserMedia({audio:true,video:type==='video'?{facingMode:'user'}:false});
+}
+function setCallStatus(t){const el=$('callStatus');if(el)el.textContent=t}
+function startCallTimer(){
+  if(!callCtx)return;
+  if(callCtx.timerIv)clearInterval(callCtx.timerIv);
+  const tick=()=>{if(callCtx&&callCtx.connectedAt)setCallStatus(fmtDur((Date.now()-callCtx.connectedAt)/1000))};
+  tick();callCtx.timerIv=setInterval(tick,500);
+}
+function attachRemoteStream(ctx){
+  if(ctx.type==='video'){
+    const rv=$('remoteVideo');
+    if(rv){rv.srcObject=ctx.remoteStream;rv.classList.remove('hidden');rv.play().catch(()=>{})}
+    const st=$('callAudioStage');if(st)st.classList.add('hidden');
+    const au=$('callRemoteAudio');if(au)au.srcObject=null;
+  }else{
+    const au=$('callRemoteAudio');
+    if(au){au.srcObject=ctx.remoteStream;au.play().catch(()=>{})}
+  }
+}
+function showCallScreen(ctx,status){
+  const pn=$('callPeerName');if(pn)pn.textContent=ctx.peerName;
+  setCallStatus(status);
+  const isVideo=ctx.type==='video';
+  const rv=$('remoteVideo');if(rv){rv.srcObject=null;rv.classList.add('hidden')}
+  const st=$('callAudioStage');if(st)st.classList.remove('hidden');
+  const lv=$('localVideo');
+  if(lv){if(isVideo){lv.srcObject=ctx.localStream;lv.classList.remove('hidden')}else{lv.srcObject=null;lv.classList.add('hidden')}}
+  const cw=$('callCamWrap');if(cw)cw.classList.toggle('hidden',!isVideo);
+  const sw=$('callSwitchWrap');if(sw)sw.classList.toggle('hidden',!isVideo);
+  const mb=$('callMute');if(mb)mb.classList.remove('off');
+  const ml=$('callMuteLabel');if(ml)ml.textContent='ミュート';
+  const cb=$('callCam');if(cb)cb.classList.remove('off');
+  const cl=$('callCamLabel');if(cl)cl.textContent='カメラ';
+  const v=$('callScreen');if(v)v.classList.remove('hidden');
+}
+function cleanupCallUI(){
+  const v=$('callScreen');if(v)v.classList.add('hidden');
+  const rv=$('remoteVideo');if(rv){rv.srcObject=null;rv.classList.add('hidden')}
+  const lv=$('localVideo');if(lv){lv.srcObject=null;lv.classList.add('hidden')}
+  const au=$('callRemoteAudio');if(au)au.srcObject=null;
+  const st=$('callAudioStage');if(st)st.classList.remove('hidden');
+}
+function cleanupCallResources(ctx){
+  if(ctx.ringTimeout)clearTimeout(ctx.ringTimeout);
+  if(ctx.timerIv)clearInterval(ctx.timerIv);
+  (ctx.unsubs||[]).forEach(u=>{try{u()}catch(e){}});
+  if(ctx.localStream)ctx.localStream.getTracks().forEach(t=>{try{t.stop()}catch(e){}});
+  if(ctx.pc){try{ctx.pc.close()}catch(e){}}
+  cleanupCallUI();
+}
+function scheduleCallDocDelete(id){
+  setTimeout(async()=>{
+    try{
+      const ref=callsRef();if(!ref)return;
+      const docRef=ref.doc(id);
+      for(const sub of ['callerCandidates','calleeCandidates']){
+        const cs=await docRef.collection(sub).get();
+        const batch=db.batch();cs.forEach(d=>batch.delete(d.ref));await batch.commit();
+      }
+      await docRef.delete();
+    }catch(e){}
+  },3000);
+}
+function writeCallSystemMessage(outcome,dur,type){
+  const m={id:uid(),from:myChatId(),who:'me',type:'call',callKind:type,durationSec:dur||0,outcome,text:'',date:todayStr(),ts:Date.now()};
+  S.messages.push(m);
+  chatSig='';renderChat();saveAsync();
+}
+function endCallLocal(outcome,silent){
+  hideIncoming();
+  const ctx=callCtx;
+  if(!ctx){cleanupCallUI();return}
+  if(ctx.finished)return;
+  ctx.finished=true;
+  const dur=ctx.connectedAt?Math.max(0,Math.round((Date.now()-ctx.connectedAt)/1000)):0;
+  const ref=callsRef();
+  if(ref){
+    if(!silent){
+      const status=outcome==='missed'?'missed':(outcome==='declined'?'declined':'ended');
+      ref.doc(ctx.id).update({status,endedAt:Date.now()}).catch(()=>{});
+    }else if(ctx.connectedAt){
+      ref.doc(ctx.id).update({status:'ended',endedAt:Date.now()}).catch(()=>{});
+    }
+  }
+  if(ctx.role==='caller'&&!silent)writeCallSystemMessage(outcome,dur,ctx.type);
+  cleanupCallResources(ctx);
+  scheduleCallDocDelete(ctx.id);
+  callCtx=null;
+}
+function hangupCall(){
+  const ctx=callCtx;if(!ctx)return;
+  endCallLocal(ctx.connectedAt?'completed':'declined');
+}
+function setupPeerConnection(ctx){
+  const pc=new RTCPeerConnection({iceServers:ICE_SERVERS});
+  ctx.pc=pc;
+  ctx.localStream.getTracks().forEach(t=>pc.addTrack(t,ctx.localStream));
+  pc.ontrack=e=>{
+    const stream=(e.streams&&e.streams[0])?e.streams[0]:new MediaStream([e.track]);
+    ctx.remoteStream=stream;attachRemoteStream(ctx);
+  };
+  pc.onicecandidate=e=>{
+    if(!e.candidate)return;
+    const ref=callsRef();if(!ref)return;
+    const sub=ctx.role==='caller'?'callerCandidates':'calleeCandidates';
+    ref.doc(ctx.id).collection(sub).add({candidate:JSON.stringify(e.candidate.toJSON?e.candidate.toJSON():e.candidate),createdAt:Date.now()}).catch(()=>{});
+  };
+  pc.oniceconnectionstatechange=()=>{
+    if(ctx.finished)return;
+    const st=pc.iceConnectionState;
+    if(st==='connected'||st==='completed'){if(!ctx.connectedAt){ctx.connectedAt=Date.now();startCallTimer()}}
+    else if(st==='disconnected'){setCallStatus('再接続中…')}
+    else if(st==='failed'){showToast('つながりませんでした。Wi-Fiで試してみてね');endCallLocal(ctx.connectedAt?'completed':'missed')}
+  };
+  return pc;
+}
+function flushPendingCandidates(ctx){
+  if(!ctx.pc||!ctx.pc.remoteDescription)return;
+  const pending=ctx.pendingCandidates.splice(0,ctx.pendingCandidates.length);
+  pending.forEach(cand=>{ctx.pc.addIceCandidate(new RTCIceCandidate(cand)).catch(()=>{})});
+}
+function listenRemoteCandidates(ctx){
+  const ref=callsRef();if(!ref)return;
+  const sub=ctx.role==='caller'?'calleeCandidates':'callerCandidates';
+  const unsub=ref.doc(ctx.id).collection(sub).onSnapshot(snap=>{
+    snap.docChanges().forEach(ch=>{
+      if(ch.type!=='added')return;
+      const d=ch.doc.data()||{};
+      if(!d.candidate)return;
+      let cand;try{cand=JSON.parse(d.candidate)}catch(e){return}
+      if(ctx.pc&&ctx.pc.remoteDescription){ctx.pc.addIceCandidate(new RTCIceCandidate(cand)).catch(()=>{})}
+      else ctx.pendingCandidates.push(cand);
+    });
+  },()=>{});
+  ctx.unsubs.push(unsub);
+}
+// --- 発信 ---
+async function startCall(type){
+  if(callCtx||incomingCall){showToast('通話中だよ');return}
+  if(!firebaseReady||!db){showToast('Firebaseに接続できません');return}
+  if(!auth||!auth.currentUser){showToast('通話にはログインが必要だよ');return}
+  if(!S.linked||!getRoomId()){showToast('通話には連携が必要だよ。まず招待リンクで連携してね');return}
+  if(isBanned()){showToast('利用停止中だよ');return}
+  if(typeof RTCPeerConnection==='undefined'){showToast('この端末では通話が使えません');return}
+  let stream;
+  try{stream=await getCallMedia(type)}
+  catch(e){showToast('マイク／カメラが使えませんでした。Safariで開いて試してみてね');return}
+  const ctx={id:uid(),role:'caller',type,pc:null,localStream:stream,remoteStream:null,connectedAt:0,unsubs:[],pendingCandidates:[],facing:'user',muted:false,camOff:false,finished:false,timerIv:null,ringTimeout:null,peerName:S.partnerName||'パートナー'};
+  callCtx=ctx;
+  try{
+    setupPeerConnection(ctx);
+    showCallScreen(ctx,'呼び出し中…');
+    const offer=await ctx.pc.createOffer();
+    await ctx.pc.setLocalDescription(offer);
+    const ref=callsRef();
+    await ref.doc(ctx.id).set(sanitizeForFirestore({from:myChatId(),fromName:S.myName||'あなた',type,status:'ringing',offer:JSON.stringify({type:offer.type,sdp:offer.sdp}),createdAt:Date.now()}));
+    listenRemoteCandidates(ctx);
+    const unsubDoc=ref.doc(ctx.id).onSnapshot(async snap=>{
+      if(ctx.finished)return;
+      if(!snap.exists){if(ctx.connectedAt){showToast('通話が終わりました');endCallLocal('completed')}return}
+      const d=snap.data()||{};
+      if(d.status==='active'&&d.answer&&ctx.pc&&!ctx.pc.remoteDescription){
+        try{
+          await ctx.pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(d.answer)));
+          flushPendingCandidates(ctx);
+          if(!ctx.connectedAt){ctx.connectedAt=typeof d.startedAt==='number'?d.startedAt:Date.now();startCallTimer()}
+        }catch(e){console.warn('answer apply failed',e)}
+      }else if(d.status==='declined'){
+        showToast('相手は今出られません');endCallLocal('declined');
+      }else if(d.status==='ended'){
+        showToast('通話が終わりました');endCallLocal(ctx.connectedAt?'completed':'missed');
+      }else if(d.status==='missed'){
+        endCallLocal('missed');
+      }
+    },()=>{});
+    ctx.unsubs.push(unsubDoc);
+    ctx.ringTimeout=setTimeout(()=>{
+      if(ctx.finished||ctx.connectedAt)return;
+      showToast('相手が出ませんでした');
+      endCallLocal('missed'); // status:'missed' を書き込み、不在着信のシステムメッセージを残す
+    },45000);
+    // アプリが閉じていても気づけるよう、プッシュでも知らせる
+    const sub=partnerPushSubscription();
+    if(sub)postPush(sub,'Eternity',(S.myName||'あなた')+(type==='video'?'からビデオ通話がかかってきています':'から電話がかかってきています')).catch(()=>{});
+    else recordPushResult(false,'相手の通知が未登録');
+  }catch(e){
+    console.warn('start call failed',e);
+    showToast('通話を始められませんでした');
+    endCallLocal('missed',true);
+  }
+}
+// --- 応答 ---
+async function answerCall(){
+  const inc=incomingCall;if(!inc)return;
+  const id=inc.id,data=inc.data;
+  hideIncoming();
+  if(typeof RTCPeerConnection==='undefined'){showToast('この端末では通話が使えません');declineCallDoc(id);return}
+  let stream;
+  try{stream=await getCallMedia(data.type==='video'?'video':'audio')}
+  catch(e){showToast('マイク／カメラが使えませんでした。Safariで開いて試してみてね');declineCallDoc(id);return}
+  const ctx={id,role:'callee',type:data.type==='video'?'video':'audio',pc:null,localStream:stream,remoteStream:null,connectedAt:0,unsubs:[],pendingCandidates:[],facing:'user',muted:false,camOff:false,finished:false,timerIv:null,ringTimeout:null,peerName:data.fromName||S.partnerName||'パートナー'};
+  callCtx=ctx;
+  try{
+    setupPeerConnection(ctx);
+    showCallScreen(ctx,'接続中…');
+    await ctx.pc.setRemoteDescription(new RTCSessionDescription(JSON.parse(data.offer)));
+    listenRemoteCandidates(ctx);
+    flushPendingCandidates(ctx);
+    const answer=await ctx.pc.createAnswer();
+    await ctx.pc.setLocalDescription(answer);
+    const ref=callsRef();
+    const startedAt=Date.now();
+    await ref.doc(id).update({answer:JSON.stringify({type:answer.type,sdp:answer.sdp}),status:'active',startedAt});
+    ctx.connectedAt=startedAt;startCallTimer();
+    const unsubDoc=ref.doc(id).onSnapshot(snap=>{
+      if(ctx.finished)return;
+      if(!snap.exists){showToast('通話が終わりました');endCallLocal('completed');return}
+      const d=snap.data()||{};
+      if(d.status==='ended'){showToast('通話が終わりました');endCallLocal('completed')}
+      else if(d.status==='missed'||d.status==='declined'){endCallLocal(d.status)}
+    },()=>{});
+    ctx.unsubs.push(unsubDoc);
+  }catch(e){
+    console.warn('answer call failed',e);
+    showToast('通話につながりませんでした');
+    declineCallDoc(id);
+    endCallLocal('missed',true);
+  }
+}
+// --- 通話中の操作 ---
+function toggleMute(){
+  const ctx=callCtx;if(!ctx||!ctx.localStream)return;
+  ctx.muted=!ctx.muted;
+  ctx.localStream.getAudioTracks().forEach(t=>t.enabled=!ctx.muted);
+  const b=$('callMute');if(b)b.classList.toggle('off',ctx.muted);
+  const l=$('callMuteLabel');if(l)l.textContent=ctx.muted?'ミュート中':'ミュート';
+}
+function toggleCam(){
+  const ctx=callCtx;if(!ctx||!ctx.localStream)return;
+  ctx.camOff=!ctx.camOff;
+  ctx.localStream.getVideoTracks().forEach(t=>t.enabled=!ctx.camOff);
+  const b=$('callCam');if(b)b.classList.toggle('off',ctx.camOff);
+  const l=$('callCamLabel');if(l)l.textContent=ctx.camOff?'カメラオフ':'カメラ';
+}
+async function switchCam(){
+  const ctx=callCtx;if(!ctx||!ctx.pc||ctx.type!=='video')return;
+  const next=ctx.facing==='user'?'environment':'user';
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:next}});
+    const track=s.getVideoTracks()[0];
+    const sender=ctx.pc.getSenders().find(sn=>sn.track&&sn.track.kind==='video');
+    if(sender&&track)await sender.replaceTrack(track);
+    const old=ctx.localStream.getVideoTracks()[0];
+    if(old){ctx.localStream.removeTrack(old);old.stop()}
+    if(track){track.enabled=!ctx.camOff;ctx.localStream.addTrack(track)}
+    ctx.facing=next;
+    const lv=$('localVideo');if(lv)lv.srcObject=ctx.localStream;
+  }catch(e){showToast('カメラを切り替えられませんでした')}
+}
+if($('incomingAnswer'))$('incomingAnswer').onclick=answerCall;
+if($('incomingDecline'))$('incomingDecline').onclick=declineCall;
+if($('callHangup'))$('callHangup').onclick=hangupCall;
+if($('callMute'))$('callMute').onclick=toggleMute;
+if($('callCam'))$('callCam').onclick=toggleCam;
+if($('callSwitch'))$('callSwitch').onclick=switchCam;
+window.addEventListener('pagehide',()=>{
+  if(callCtx&&!callCtx.finished){
+    const ref=callsRef();
+    if(ref)ref.doc(callCtx.id).update({status:'ended',endedAt:Date.now()}).catch(()=>{});
+  }
+});
 // calendar
 let calMonth=new Date();calMonth.setDate(1);
 function renderCal(){
@@ -1342,12 +1762,12 @@ $('copyInvite').onclick=()=>{const link='https://ryoya0320.github.io/aaa/?invite
 // 参加する側：コードを1回入れるだけ
 $('joinRoom').onclick=()=>{joinRoom($('joinCode').value)};
 $('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('joinRoom').click()});
-$('unlink').onclick=()=>{stopSync();S.linked=false;S.linkedCode='';S.roomId='';save();applyAccessState();$('linkMsg').textContent='連携を解除しました。同期も止めました'};
+$('unlink').onclick=()=>{stopSync();stopCallListener();endCallLocal('ended',true);S.linked=false;S.linkedCode='';S.roomId='';save();applyAccessState();$('linkMsg').textContent='連携を解除しました。同期も止めました'};
 // ---------- アカウント（ログイン） ----------
 $('authSignup').onclick=async()=>{if(!auth){showToast('ログイン機能が読み込めていません。ネットを確認してね');return}const em=$('authEmail').value.trim(),pw=$('authPass').value;if(!em||!pw){showToast('メールアドレスとパスワードを入れてね');return}try{await auth.createUserWithEmailAndPassword(em,pw);showToast('登録しました。ログインしました')}catch(e){authErrorToast(e)}};
 $('authLogin').onclick=async()=>{if(!auth){showToast('ログイン機能が読み込めていません。ネットを確認してね');return}const em=$('authEmail').value.trim(),pw=$('authPass').value;if(!em||!pw){showToast('メールアドレスとパスワードを入れてね');return}try{await auth.signInWithEmailAndPassword(em,pw);showToast('ログインしました')}catch(e){authErrorToast(e)}};
 $('authGoogle').onclick=async()=>{if(!auth||!window.firebase||!firebase.auth.GoogleAuthProvider){showToast('ログイン機能が読み込めていません。ネットを確認してね');return}const provider=new firebase.auth.GoogleAuthProvider();try{await auth.signInWithPopup(provider);showToast('Googleでログインしました')}catch(e){if(e&&e.code==='auth/popup-blocked'){try{await auth.signInWithRedirect(provider);return}catch(e2){authErrorToast(e2);return}}authErrorToast(e)}};
-$('authLogout').onclick=async()=>{if(!auth)return;try{await auth.signOut();stopSync();showToast('ログアウトしました')}catch(e){showToast('ログアウトできませんでした')}};
+$('authLogout').onclick=async()=>{if(!auth)return;try{await auth.signOut();stopSync();stopCallListener();endCallLocal('ended',true);showToast('ログアウトしました')}catch(e){showToast('ログアウトできませんでした')}};
 // export/import
 $('exportData').onclick=()=>{const t=JSON.stringify(S);if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>$('ioMsg').textContent='共有データをコピーしました。相手に送ってね');else $('ioMsg').textContent=t};
 $('downloadData').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='couple-data.json';a.click()};
@@ -1697,17 +2117,9 @@ function checkReminders(){
 function renderAll(){renderHome();renderChat();renderCal();renderDiary();renderAlbum();renderTodos();renderQ();renderLetters();renderAnnis();renderIdeas();renderPet();renderWallet();renderMoodChart();renderNotifCenter();renderBadge();renderProfileSettings();updateAuthUI();renderDiag()}
 $('diaryDate').value=todayStr();$('evDate').value=todayStr();
 if($('notifPerm'))$('notifPerm').onclick=()=>{if(!('Notification' in window)){alert('このブラウザは通知に対応していません');return}Notification.requestPermission().then(p=>{renderNotifCenter();if(p==='granted'){showToast('通知をオンにしたよ');maybeRegisterPush()}else showToast('通知が許可されなかったよ')})};
-if($('pushEnable'))$('pushEnable').onclick=async()=>{
-  if(!pushSupported()){showToast('このブラウザはプッシュ通知に対応していません。iPhoneはホーム画面に追加してから開いてね');updatePushUI();return}
-  if(!auth||!auth.currentUser){showToast('プッシュ通知にはログインが必要だよ');return}
-  if(!S.linked||!getRoomId()){showToast('まず招待リンクかコードで連携してね');return}
-  try{
-    const p=await Notification.requestPermission();
-    if(p!=='granted'){showToast('通知が許可されなかったよ');updatePushUI();return}
-    const ok=await registerPushSubscription();
-    showToast(ok?'プッシュ通知を有効にしたよ':'プッシュ通知を設定できませんでした。ネットを確認してね');
-  }catch(e){showToast('プッシュ通知を設定できませんでした');updatePushUI()}
-};
+if($('pushEnable'))$('pushEnable').onclick=enablePush;
+if($('pushBannerEnable'))$('pushBannerEnable').onclick=enablePush;
+if($('pushBannerDismiss'))$('pushBannerDismiss').onclick=()=>{try{localStorage.setItem(PUSH_BANNER_DISMISS_KEY,String(Date.now()))}catch(e){}renderPushBanner()};
 if($('notifMsg'))$('notifMsg').onchange=e=>{S.notif.msg=e.target.checked;saveLocal()};
 if($('notifDaily'))$('notifDaily').onchange=e=>{S.notif.daily=e.target.checked;saveLocal()};
 if($('notifAnni'))$('notifAnni').onchange=e=>{S.notif.anni=e.target.checked;saveLocal()};
