@@ -248,10 +248,21 @@
 <p id="syncStatusCard">同期：オフライン（この端末だけに保存）</p>
 <p class="muted">ふたりの共有ルームは、つくる側が作った1つの招待コードです。参加する側は招待リンクを開くか、コードを1回入れるだけ。ログインして連携すると、チャットやカレンダーなどの変更が数秒で相手にも届きます。写真（アルバム）は大きすぎて同期できないので、この端末だけに残ります。同期がうまくいかないときも、この端末では今まで通り使えます。</p>
 <p class="muted">✓ 同期はFirebaseで動いています。ルールは期限なしで、ログインした人だけが、招待コードを知っている部屋のデータを読み書きできます。管理設定（質問・メンテナンス・BAN）は管理者だけが変更できます。</p>
-<button id="syncNow">今すぐ同期する</button></div>
+<button id="syncNow">今すぐ同期する</button><button class="secondary" id="syncRetryBtn">同期をやり直す</button></div>
+<div class="card"><h2>🩺 状態チェック</h2>
+<p class="muted">同期や通知がうまくいかないときは、ここを見てね。足りないものが分かります。</p>
+<div class="diag-row"><span class="diag-label">ログイン</span><span class="diag-value" id="diagLogin">—</span></div>
+<div class="diag-row"><span class="diag-label">連携</span><span class="diag-value" id="diagLink">—</span></div>
+<div class="diag-row"><span class="diag-label">同期</span><span class="diag-value" id="diagSync">—</span></div>
+<div class="diag-row"><span class="diag-label">通知（自分）</span><span class="diag-value" id="diagPushMe">—</span></div>
+<div class="diag-row"><span class="diag-label">通知（相手）</span><span class="diag-value" id="diagPushPartner">—</span></div>
+<div class="diag-row"><span class="diag-label">通知の送信結果</span><span class="diag-value" id="diagPushResult">—</span></div>
+<p class="muted">「通知（相手）：まだ登録なし」のときは、相手のスマホでプッシュ通知を有効にしてもらってね。「同期エラー：permission-denied」が出たら、「同期をやり直す」を押すか、ログインし直してみてね。</p></div>
 <div class="card"><h2>🔔 通知</h2>
 <p class="muted">プッシュ通知を有効にすると、アプリを閉じていてもパートナーからのメッセージが届くよ。iPhoneでは、ホーム画面に追加して開いた場合のみ通知が届きます（iOS 16.4以降）。下のローカル通知はこの端末だけのお知らせだよ。</p>
+<p class="muted hidden" id="iosPushHint">📱 通知はホーム画面のアイコンから開いたときだけ届くよ。Safariで開いている場合は、共有ボタンから「ホーム画面に追加」して、そのアイコンから開いてね。</p>
 <button id="pushEnable">プッシュ通知を有効にする</button><span id="pushStatus" class="muted">プッシュ通知：確認中…</span>
+<button class="secondary" id="pushTest">通知テスト</button><p id="pushTestResult" class="muted"></p>
 <button id="notifPerm">通知を許可する</button><span id="notifState" class="muted"></span>
 <div class="notif-row"><label><input type="checkbox" id="notifMsg"> パートナーからのメッセージ</label></div>
 <div class="notif-row"><label><input type="checkbox" id="notifDaily" checked> ふたりタイムの質問（毎日）</label></div>

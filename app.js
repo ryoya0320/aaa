@@ -60,6 +60,12 @@ const VAPID_PUBLIC_KEY = 'BFGIWbjGRxoX3x2YW-Hdvy6rgBHcwZmWr1Qc--fFjkbexO6cdHND97
 // 通知送信WorkerのURL（デプロイ後に差し替える）。プレースホルダの間は送信をスキップする。
 const PUSH_WORKER_URL = 'https://eternity-push.eternity-73a2e8d5.workers.dev';
 let db=null, firebaseReady=false, auth=null;
+// 認証まわりの状態。authReady が立つまで同期を始めない（ログイン復元前の permission-denied を防ぐ）。
+let authReady=false;
+let permRecoveryTried=false, permRecovering=false; // permission-denied からの回復（トークン強制更新）を試したか
+let listenerDead=false; // 同期リスナーがエラーで死んでいるか（再試行時に張り直す）
+let syncStatusText='オフライン（この端末だけに保存）';
+let lastSyncOkAt=0; try{lastSyncOkAt=+localStorage.getItem('eternity-lastsync')||0}catch(e){} // 最後に同期が成功した時刻
 try{
   if(window.firebase&&firebase.apps.length===0)firebase.initializeApp(firebaseConfig);
   if(window.firebase&&firebase.apps.length>0){db=firebase.firestore();firebaseReady=true;}
@@ -86,14 +92,16 @@ function updateAuthUI(){
 }
 if(auth){
   auth.onAuthStateChanged(user=>{
+    authReady=true; // 最初の認証確定。ここから同期を始めてよい
+    permRecoveryTried=false; // ログイン状態が変わったら権限回復をリセットする
     S.uid=user?user.uid:'';
     if(user){touchMember();if(S.linked)save();else saveLocal()}
     saveLocal();updateAuthUI();
     startConfigListeners(); // ログイン状態でconfigの読み直し（権限エラーからの回復）
     applyAccessState();
     if(user){ if(S.linked&&S.roomId)startSync(); maybeRegisterPush(); }
-    else setSyncStatus('ログインすると同期できます');
-    updatePushUI();
+    else setSyncStatus('同期するにはログインしてね');
+    updatePushUI();renderDiag();refreshMyPushState(true);
   });
 }
 // ---------- プッシュ通知（標準Web Push） ----------
@@ -118,7 +126,11 @@ function registerSW(){
   }
   return swRegPromise;
 }
+function isIosDevice(){return /iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)}
+function isStandaloneApp(){return !!((window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone===true)}
+function updateIosHint(){const el=$('iosPushHint');if(el)el.classList.toggle('hidden',!(isIosDevice()&&!isStandaloneApp()))}
 function updatePushUI(){
+  updateIosHint();
   const el=$('pushStatus');if(!el)return;
   let text;
   if(!pushSupported())text='プッシュ通知：このブラウザは対応していません（iPhoneはホーム画面に追加してから開いてね）';
@@ -126,6 +138,107 @@ function updatePushUI(){
   else if(pushSubSaved)text='プッシュ通知：有効';
   else text='プッシュ通知：未設定';
   el.textContent=text;
+}
+// ---------- 状態チェック（診断） ----------
+// 同期や通知が届かないとき、何が足りないか一目で分かるようにする。
+let myPushState='確認中…';
+let lastPushResult=null; try{lastPushResult=JSON.parse(localStorage.getItem('eternity-lastpush'))}catch(e){}
+function fmtHHMM(ts){const d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+function writeDiagRows(){
+  const u=auth&&auth.currentUser;
+  const set=(id,t)=>{const el=$(id);if(el)el.textContent=t};
+  set('diagLogin',u?(u.email||'ログイン中'):'していません');
+  set('diagLink',(S.linked&&getRoomId())?('連携済み（コード '+getRoomId().toUpperCase()+'）'):'していません');
+  set('diagSync',syncStatusText+'（最終成功 '+(lastSyncOkAt?fmtHHMM(lastSyncOkAt):'まだありません')+'）');
+  set('diagPushMe',myPushState);
+  set('diagPushPartner',partnerPushSubscription()?'登録あり':'まだ登録なし');
+  set('diagPushResult',lastPushResult?((lastPushResult.ok?'成功':'失敗：'+lastPushResult.detail)+'（'+fmtHHMM(lastPushResult.at)+'）'):'まだ送信していません');
+  updateIosHint();
+}
+let lastPushStateRefreshAt=0;
+async function refreshMyPushState(force){
+  const now=Date.now();
+  if(!force&&now-lastPushStateRefreshAt<3000)return;
+  lastPushStateRefreshAt=now;
+  if(!pushSupported()){myPushState='使えません';writeDiagRows();updatePushUI();return}
+  if(Notification.permission==='denied'){myPushState='許可されていません';writeDiagRows();updatePushUI();return}
+  if(Notification.permission!=='granted'){myPushState='未設定';writeDiagRows();updatePushUI();return}
+  try{
+    const reg=await registerSW();
+    const sub=await reg.pushManager.getSubscription();
+    myPushState=sub?'有効':'未設定';
+    pushSubSaved=!!sub&&!!(S.uid&&S.pushSubs&&S.pushSubs[S.uid]);
+  }catch(e){myPushState='未設定'}
+  writeDiagRows();updatePushUI();
+}
+function renderDiag(){writeDiagRows();refreshMyPushState(false)}
+function recordPushResult(ok,detail){
+  lastPushResult={ok:!!ok,detail:String(detail||''),at:Date.now()};
+  try{localStorage.setItem('eternity-lastpush',JSON.stringify(lastPushResult))}catch(e){}
+  renderDiag();
+}
+async function postPush(subscription,title,body){
+  // Workerへプッシュ送信を依頼し、結果（HTTPステータス等）を記録して返す
+  if(!auth||!auth.currentUser)return {ok:false,detail:'ログインしていません'};
+  const doFetch=async tok=>{
+    const res=await fetch(PUSH_WORKER_URL+'/notify',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok},
+      body:JSON.stringify({subscription,title,body})
+    });
+    let text='';try{text=await res.text()}catch(e){}
+    return {status:res.status,ok:res.ok,text};
+  };
+  let idToken=await auth.currentUser.getIdToken();
+  let r=await doFetch(idToken);
+  if(r.status===401){
+    // トークンが古くてWorkerに弾かれた可能性 → 強制更新して1回だけ再送する
+    try{idToken=await auth.currentUser.getIdToken(true);r=await doFetch(idToken)}catch(e){}
+  }
+  const detail=r.ok?('HTTP '+r.status):('HTTP '+r.status+(r.text?'：'+r.text.slice(0,80):''));
+  recordPushResult(r.ok,detail);
+  return {ok:r.ok,status:r.status,detail,text:r.text};
+}
+let lastEnsurePushAt=0;
+async function ensurePushRegistration(){
+  // 同期が成功するたびに、自分の購読が部屋（pushSubs）に最新で入っているか確かめる
+  try{
+    if(!pushSupported()||!auth||!auth.currentUser||!S.uid)return;
+    if(!S.linked||!getRoomId())return;
+    if(Notification.permission!=='granted')return;
+    const now=Date.now();
+    if(now-lastEnsurePushAt<15000)return;
+    lastEnsurePushAt=now;
+    const reg=await registerSW();
+    const sub=await reg.pushManager.getSubscription();
+    if(!sub){await registerPushSubscription();return}
+    const subJson=sub.toJSON?sub.toJSON():JSON.parse(JSON.stringify(sub));
+    if(JSON.stringify(S.pushSubs&&S.pushSubs[S.uid])!==JSON.stringify(subJson))await registerPushSubscription();
+    else{pushSubSaved=true;updatePushUI()}
+  }catch(e){console.warn('ensure push registration failed',e)}
+}
+async function sendTestPush(){
+  // 自分のスマホ宛てにテスト通知を送り、送信経路（登録→Worker→端末）を1台で確かめる
+  const out=$('pushTestResult');const set=t=>{if(out)out.textContent=t};
+  if(!pushSupported()){set('この端末・開き方ではプッシュ通知が使えません。iPhoneはホーム画面のアイコンから開いてね');updatePushUI();return}
+  if(!auth||!auth.currentUser){set('テストにはログインが必要です。先にログインしてね');return}
+  if(!S.linked||!getRoomId()){set('テストには連携が必要です。先に招待リンクで連携してね');return}
+  set('送信中…');
+  try{
+    if(Notification.permission!=='granted'){
+      const p=await Notification.requestPermission();
+      if(p!=='granted'){set('通知が許可されていません。設定で通知を許可してね');updatePushUI();refreshMyPushState(true);return}
+    }
+    await registerPushSubscription();
+    const reg=await registerSW();
+    const sub=await reg.pushManager.getSubscription();
+    if(!sub){set('通知の登録ができませんでした。ネットを確認してね');return}
+    const subJson=sub.toJSON?sub.toJSON():JSON.parse(JSON.stringify(sub));
+    const r=await postPush(subJson,'Eternity テスト','通知テストだよ');
+    if(r.ok)set('送信しました（'+r.detail+'）。通知が届くか確認してね。届かないときは、ホーム画面のアイコンから開いているか確認してね');
+    else set('送信に失敗しました（'+r.detail+'）');
+  }catch(e){console.warn('test push failed',e);set('送信に失敗しました（ネットワークエラー）');recordPushResult(false,'ネットワークエラー')}
+  updatePushUI();refreshMyPushState(true);
 }
 async function registerPushSubscription(){
   // 許可済み前提でPush購読を作り、自分のuidの分だけ pushSubs に保存して同期する
@@ -145,9 +258,9 @@ async function registerPushSubscription(){
     const subJson=sub.toJSON?sub.toJSON():JSON.parse(JSON.stringify(sub));
     if(!S.pushSubs||typeof S.pushSubs!=='object')S.pushSubs={};
     if(JSON.stringify(S.pushSubs[S.uid])!==JSON.stringify(subJson)){S.pushSubs[S.uid]=subJson;save();}
-    pushSubSaved=true;updatePushUI();
+    pushSubSaved=true;updatePushUI();refreshMyPushState(true);
     return true;
-  }catch(e){console.warn('push subscription failed',e);updatePushUI();return false}
+  }catch(e){console.warn('push subscription failed',e);updatePushUI();refreshMyPushState(true);return false}
   finally{pushBusy=false}
 }
 function maybeRegisterPush(){
@@ -164,21 +277,21 @@ function partnerPushSubscription(){
   }
   return null;
 }
+let partnerPushWarned=false;
 async function sendChatPush(text){
-  // チャット送信後に相手へプッシュを送る（失敗しても送信自体には影響しない）
+  // チャット送信後に相手へプッシュを送る（失敗しても送信自体には影響しない。結果は状態チェックに記録する）
   try{
     if(!PUSH_WORKER_URL||PUSH_WORKER_URL.indexOf('REPLACE_WITH')>=0)return;
-    if(!auth||!auth.currentUser)return;
+    if(!auth||!auth.currentUser){recordPushResult(false,'ログインしていません');return}
     const sub=partnerPushSubscription();
-    if(!sub)return;
+    if(!sub){
+      recordPushResult(false,'相手の通知が未登録');
+      if(!partnerPushWarned){partnerPushWarned=true;showToast('相手の通知がまだ有効になっていないかも')}
+      return;
+    }
     const senderName=S.myName||'あなた';
-    const idToken=await auth.currentUser.getIdToken();
-    await fetch(PUSH_WORKER_URL+'/notify',{
-      method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+idToken},
-      body:JSON.stringify({subscription:sub,title:'Eternity',body:senderName+': '+text})
-    });
-  }catch(e){console.warn('push notify failed',e)}
+    await postPush(sub,'Eternity',senderName+': '+text);
+  }catch(e){console.warn('push notify failed',e);recordPushResult(false,'ネットワークエラー')}
 }
 // ---------- 管理設定（config）：毎日の質問・メンテナンス・BAN ----------
 // Firestoreの config コレクションを管理画面（admin.html）から操作する。
@@ -230,7 +343,7 @@ function stopConfigListeners(){configUnsubs.forEach(u=>{try{u()}catch(e){}});con
 function startConfigListeners(){
   if(!firebaseReady||!db)return;
   stopConfigListeners();
-  const onErr=e=>{console.warn('config listener',e);if(configRetryTimer)return;configRetryTimer=setTimeout(()=>{configRetryTimer=null;startConfigListeners()},10000)};
+  const onErr=e=>{console.warn('config listener',e);if((e&&e.code)==='permission-denied'&&auth&&auth.currentUser)recoverFromPermissionDenied();if(configRetryTimer)return;configRetryTimer=setTimeout(()=>{configRetryTimer=null;startConfigListeners()},10000)};
   configUnsubs.push(db.collection('config').doc('app').onSnapshot(snap=>{
     const d=snap.exists?snap.data():{};
     appConfig={maintenance:!!(d&&d.maintenance),message:(d&&d.message)||''};
@@ -300,11 +413,44 @@ function sanitizeForFirestore(v){
   if(typeof v==='object'){const o={};for(const k in v){o[k]=sanitizeForFirestore(v[k])}return o}
   return null;
 }
-function syncErrorText(e){const c=(e&&e.code)||'';return '同期エラー'+(c?'：'+c:'（また試します）')}
+function syncErrorText(e){
+  if(!auth||!auth.currentUser)return '同期するにはログインしてね';
+  const c=(e&&e.code)||'';
+  if(c==='permission-denied')return permRecoveryTried?'同期エラー：permission-denied（ログインし直してみてね）':'同期エラー：permission-denied';
+  return '同期エラー'+(c?'：'+c:'（また試します）');
+}
 let syncRetryTimer=null;
 function scheduleSyncRetry(){
   if(syncRetryTimer)return;
-  syncRetryTimer=setTimeout(()=>{syncRetryTimer=null;if(S.linked&&auth&&auth.currentUser&&!isBanned()){if(syncStarted)pushToFirestore().catch(()=>{});else startSync()}},8000);
+  // リスナーが死んでいたら張り直す（pushだけでは相手の更新が届かないため）
+  syncRetryTimer=setTimeout(()=>{syncRetryTimer=null;if(S.linked&&auth&&auth.currentUser&&!isBanned()){if(listenerDead||!syncStarted)startSync();else pushToFirestore().catch(()=>{})}},8000);
+}
+function handleSyncError(e){
+  const code=(e&&e.code)||'';
+  if(code==='permission-denied'&&auth&&auth.currentUser){recoverFromPermissionDenied();return}
+  setSyncStatus(syncErrorText(e));scheduleSyncRetry();
+}
+async function recoverFromPermissionDenied(){
+  // permission-denied は「Firestoreが持つトークンが古い／未伝播」ことが多い。
+  // トークンを強制更新して少し待ってから、リスナーごと張り直す（1回だけ。だめならログインし直しを案内）。
+  if(permRecovering)return;
+  if(!auth||!auth.currentUser){setSyncStatus('同期するにはログインしてね');return}
+  if(permRecoveryTried){setSyncStatus('同期エラー：permission-denied（ログインし直してみてね）');scheduleSyncRetry();return}
+  permRecoveryTried=true;permRecovering=true;
+  setSyncStatus('同期エラー：permission-denied（直しています…）');
+  try{await auth.currentUser.getIdToken(true)}catch(e){console.warn('token refresh failed',e)}
+  await new Promise(r=>setTimeout(r,1000));
+  permRecovering=false;
+  startConfigListeners();
+  if(S.linked&&auth&&auth.currentUser&&!isBanned())startSync();
+  else scheduleSyncRetry();
+}
+function markSyncOk(){
+  lastSyncOkAt=Date.now();
+  try{localStorage.setItem('eternity-lastsync',String(lastSyncOkAt))}catch(e){}
+  permRecoveryTried=false;
+  setSyncStatus('同期済み ✓');
+  ensurePushRegistration(); // 同期が通るたびに、自分の通知登録が部屋に入っているか確かめる
 }
 function buildSyncPayload(){
   const p={_sectionTs:{...S._sectionTs},updatedAt:Date.now()};
@@ -317,9 +463,11 @@ function getRoomId(){
   return String(S.roomId||'').trim().toLowerCase();
 }
 function setSyncStatus(text){
+  syncStatusText=text;
   const a=$('syncStatus'),b=$('syncStatusCard');
   if(a)a.textContent='同期：'+text;
   if(b)b.textContent='同期：'+text;
+  renderDiag();
 }
 function markChangedSections(){
   const snap=sectionSnapshot();const now=Date.now();
@@ -333,7 +481,7 @@ function scheduleSync(){
   if(!firebaseReady||!db||!S.linked||!syncStarted)return;
   if(!auth||!auth.currentUser)return; // ログインしていないと同期しない
   clearTimeout(syncTimer);
-  syncTimer=setTimeout(()=>{pushToFirestore().catch(e=>{console.warn('sync push failed',e);setSyncStatus(syncErrorText(e));scheduleSyncRetry()})},800);
+  syncTimer=setTimeout(()=>{pushToFirestore().catch(e=>{console.warn('sync push failed',e);handleSyncError(e)})},800);
 }
 async function pushToFirestore(){
   if(!firebaseReady||!db||!S.linked||applyingRemote)return;
@@ -347,11 +495,11 @@ async function pushToFirestore(){
     await db.collection('couples').doc(room).set(buildSyncPayload(),{merge:true});
   }catch(e){
     console.warn('sync push failed',e);
-    setSyncStatus(syncErrorText(e));scheduleSyncRetry();
+    handleSyncError(e);
     throw e;
   }
   lastPushed=snap;saveLocal();
-  setSyncStatus('同期済み ✓');
+  markSyncOk();
 }
 const SECTION_TYPES={messages:'array',events:'array',diary:'array',todos:'array',bucket:'array',answers:'array',letters:'array',annis:'array',moodLog:'array',pet:'object',wallet:'object',bestScores:'object',pushSubs:'object',members:'object',lastRead:'object'};
 function mergeLastRead(remote){
@@ -387,7 +535,8 @@ function applyRemoteSection(sec,data){
 }
 function startSync(){
   if(!firebaseReady||!db){setSyncStatus('オフライン（この端末だけに保存）');return}
-  if(!auth||!auth.currentUser){setSyncStatus('ログインすると同期できます');return}
+  if(auth&&!authReady){setSyncStatus('ログイン状態を確認中…');return} // 認証が確定する前に始めると permission-denied になる
+  if(!auth||!auth.currentUser){setSyncStatus('同期するにはログインしてね');return}
   if(!S.linked){setSyncStatus('オフライン（この端末だけに保存）');return}
   const room=getRoomId();if(!room){setSyncStatus('オフライン（この端末だけに保存）');return}
   if(isBanned()){setSyncStatus('利用停止中');return}
@@ -396,7 +545,7 @@ function startSync(){
   setSyncStatus('同期中…');
   const ref=db.collection('couples').doc(room);
   const attachListener=()=>{
-    syncStarted=true;
+    syncStarted=true;listenerDead=false;
     syncUnsub=ref.onSnapshot(docSnap=>{
       if(applyingRemote)return;
       if(!docSnap.exists)return;
@@ -417,11 +566,11 @@ function startSync(){
           saveLocal();renderAll();
           if(newPartner.length)onPartnerMessage(msgPreview(newPartner[newPartner.length-1]));
           else showToast('相手のデータが届きました');
-          setSyncStatus('同期済み ✓');
           maybeMarkRead();
         }
+        if(applied||syncStatusText!=='同期済み ✓')markSyncOk();
       }finally{applyingRemote=false}
-    },err=>{console.warn('sync listener error',err);setSyncStatus(syncErrorText(err));scheduleSyncRetry()});
+    },err=>{console.warn('sync listener error',err);listenerDead=true;handleSyncError(err)});
   };
   ref.get().then(async snap=>{
     if(!snap.exists){
@@ -429,7 +578,7 @@ function startSync(){
       const s2=sectionSnapshot();const now=Date.now();
       for(const sec in s2)S._sectionTs[sec]=now;
       await ref.set(buildSyncPayload(),{merge:true});
-      lastPushed=s2;saveLocal();setSyncStatus('同期済み ✓');
+      lastPushed=s2;saveLocal();markSyncOk();
     }else{
       const data=snap.data()||{};const remoteTs=data._sectionTs||{};let applied=false;
       handleTypingData(data.typing);
@@ -447,14 +596,15 @@ function startSync(){
         showToast('相手のデータを読み込みました');
       }
       // マージ後の状態を送る（自分が新しいセクションも含めて送るため、lastPushedをリセットして全セクションを送る）
+      // 成功・失敗の表示は pushToFirestore 側（markSyncOk / handleSyncError）で行う
       lastPushed=null;
       await pushToFirestore().catch(()=>{});
-      setSyncStatus('同期済み ✓');
     }
     attachListener();
   }).catch(e=>{
-    // 最初の読み込みに失敗してもリスナーは張る（あとで届く可能性がある）。エラーコードを表示して再試行する。
     console.warn('sync start failed',e);
+    if((e&&e.code)==='permission-denied'&&auth&&auth.currentUser){handleSyncError(e);return} // 回復処理が張り直す
+    // 最初の読み込みに失敗してもリスナーは張る（あとで届く可能性がある）。エラーコードを表示して再試行する。
     setSyncStatus(syncErrorText(e));
     attachListener();
     scheduleSyncRetry();
@@ -1544,7 +1694,7 @@ function checkReminders(){
     saveLocal();
   }
 }
-function renderAll(){renderHome();renderChat();renderCal();renderDiary();renderAlbum();renderTodos();renderQ();renderLetters();renderAnnis();renderIdeas();renderPet();renderWallet();renderMoodChart();renderNotifCenter();renderBadge();renderProfileSettings();updateAuthUI()}
+function renderAll(){renderHome();renderChat();renderCal();renderDiary();renderAlbum();renderTodos();renderQ();renderLetters();renderAnnis();renderIdeas();renderPet();renderWallet();renderMoodChart();renderNotifCenter();renderBadge();renderProfileSettings();updateAuthUI();renderDiag()}
 $('diaryDate').value=todayStr();$('evDate').value=todayStr();
 if($('notifPerm'))$('notifPerm').onclick=()=>{if(!('Notification' in window)){alert('このブラウザは通知に対応していません');return}Notification.requestPermission().then(p=>{renderNotifCenter();if(p==='granted'){showToast('通知をオンにしたよ');maybeRegisterPush()}else showToast('通知が許可されなかったよ')})};
 if($('pushEnable'))$('pushEnable').onclick=async()=>{
@@ -1563,12 +1713,26 @@ if($('notifDaily'))$('notifDaily').onchange=e=>{S.notif.daily=e.target.checked;s
 if($('notifAnni'))$('notifAnni').onchange=e=>{S.notif.anni=e.target.checked;saveLocal()};
 if($('futariTime'))$('futariTime').onchange=e=>{S.futariTime=e.target.value||'21:00';saveLocal();renderQ();showToast('ふたりタイムを'+S.futariTime+'にしたよ')};
 if($('syncNow'))$('syncNow').onclick=()=>{if(!S.linked){showToast('まず招待リンクかコードで連携してね');return}if(!auth||!auth.currentUser){showToast('同期するにはログインしてね');return}if(!firebaseReady){showToast('Firebaseに接続できません。この端末だけで使えます');return}pushToFirestore().then(()=>{showToast('同期しました ✓');startSync()}).catch(e=>showToast('同期できませんでした（'+((e&&e.code)||'エラー')+'）'))};
+if($('syncRetryBtn'))$('syncRetryBtn').onclick=async()=>{
+  if(!S.linked){showToast('まず招待リンクかコードで連携してね');return}
+  if(!auth||!auth.currentUser){showToast('同期するにはログインしてね');setSyncStatus('同期するにはログインしてね');return}
+  if(!firebaseReady){showToast('Firebaseに接続できません。この端末だけで使えます');return}
+  permRecoveryTried=false;
+  showToast('同期をやり直しています…');
+  try{await auth.currentUser.getIdToken(true)}catch(e){console.warn('token refresh failed',e)}
+  startConfigListeners();
+  startSync();
+};
+if($('pushTest'))$('pushTest').onclick=sendTestPush;
 applyInviteFromUrl();
-startConfigListeners();
+if(!auth)startConfigListeners(); // authがある場合は onAuthStateChanged 側で開始する（ログイン確定前の permission-denied を避ける）
 applyAccessState();
 checkReminders();setInterval(checkReminders,60000);
 renderAll();
 updatePushUI();
-maybeRegisterPush();
+refreshMyPushState(true);
 if(inviteJoined)showToast('連携しました💕');
-if(S.linked)startSync();else setSyncStatus('オフライン（この端末だけに保存）');
+if(!S.linked)setSyncStatus('オフライン（この端末だけに保存）');
+else if(auth&&!authReady)setSyncStatus('ログイン状態を確認中…'); // 認証が確定したら onAuthStateChanged が同期を始める
+else if(auth&&auth.currentUser)startSync();
+else setSyncStatus('同期するにはログインしてね');

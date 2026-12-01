@@ -228,3 +228,8 @@ button:disabled{opacity:.55}
 .fs-inner{max-width:420px}
 .fs-inner h2{font-size:24px;color:#ff5d8f}
 .fs-mochi{width:150px;height:126px;margin:0 auto 8px;display:block}
+/* Diagnostics （状態チェック） */
+.diag-row{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:8px 0;border-bottom:1px solid #ffe3ee;font-size:15px}
+.diag-row:last-of-type{border-bottom:none}
+.diag-label{color:#8a6d75;flex:none}
+.diag-value{font-weight:700;text-align:right;word-break:break-all;color:#4a2c35}
