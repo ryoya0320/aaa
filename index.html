@@ -152,7 +152,8 @@
 <textarea id="importText" placeholder="相手からもらった共有データをここに貼る"></textarea>
 <button id="importData">読み込んで共有する</button><p id="ioMsg" class="muted"></p></div>
 <div class="card"><h2>🔔 通知</h2>
-<p class="muted">この端末だけのローカル通知だよ。相手のスマホに本当に届くプッシュ通知にはサーバーが必要なんだ。ここではこの端末でのお知らせと、アプリ内の通知一覧を作るよ。</p>
+<p class="muted">プッシュ通知を有効にすると、アプリを閉じていてもパートナーからのメッセージが届くよ。iPhoneでは、ホーム画面に追加して開いた場合のみ通知が届きます（iOS 16.4以降）。下のローカル通知はこの端末だけのお知らせだよ。</p>
+<button id="pushEnable">プッシュ通知を有効にする</button><span id="pushStatus" class="muted">プッシュ通知：確認中…</span>
 <button id="notifPerm">通知を許可する</button><span id="notifState" class="muted"></span>
 <div class="notif-row"><label><input type="checkbox" id="notifMsg"> パートナーからのメッセージ</label></div>
 <div class="notif-row"><label><input type="checkbox" id="notifDaily" checked> ふたりタイムの質問（毎日）</label></div>

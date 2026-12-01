@@ -24,12 +24,17 @@ if(!S._sectionTs)S._sectionTs={};
 // 旧方式（相手のコードを入れる）からの移行：入れた相手コードを共有ルームIDにする
 if(!S.roomId&&S.linked&&S.linkedCode)S.roomId=String(S.linkedCode).trim().toLowerCase();
 if(typeof S.uid!=='string')S.uid='';
+if(!S.pushSubs||typeof S.pushSubs!=='object')S.pushSubs={};
 function ensureWallet(){if(!S.wallet||typeof S.wallet!=='object')S.wallet={coins:0,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:''};if(typeof S.wallet.coins!=='number')S.wallet.coins=0;if(typeof S.wallet.goal!=='number'||!S.wallet.goal)S.wallet.goal=1000;if(!S.wallet.goalName)S.wallet.goalName='デート基金';if(typeof S.wallet.earnedToday!=='number')S.wallet.earnedToday=0;if(typeof S.wallet.earnedDate!=='string')S.wallet.earnedDate='';}
 ensureWallet();
 
 // ---------- Firebase Firestore リアルタイム同期 ----------
 // 公開用のクライアント設定です（パスワードや秘密情報ではありません）。
 const firebaseConfig={apiKey:"AIzaSyCfqydG9N6dbmB9mz32TJCeTmrqdr1nb-8",authDomain:"futari-infinity.firebaseapp.com",projectId:"futari-infinity",storageBucket:"futari-infinity.firebasestorage.app",messagingSenderId:"1043800474616",appId:"1:1043800474616:web:e9d37610254433acba4c0d"};
+// プッシュ通知（標準Web Push）のVAPID公開鍵。送信はCloudflare Workerが行う。
+const VAPID_PUBLIC_KEY = 'BFGIWbjGRxoX3x2YW-Hdvy6rgBHcwZmWr1Qc--fFjkbexO6cdHND97EMShgJ3NuWL0ijfKZGbbEhwiWbZI7Wo9k';
+// 通知送信WorkerのURL（デプロイ後に差し替える）。プレースホルダの間は送信をスキップする。
+const PUSH_WORKER_URL = 'https://eternity-push.eternity-73a2e8d5.workers.dev';
 let db=null, firebaseReady=false, auth=null;
 try{
   if(window.firebase&&firebase.apps.length===0)firebase.initializeApp(firebaseConfig);
@@ -59,13 +64,98 @@ if(auth){
   auth.onAuthStateChanged(user=>{
     S.uid=user?user.uid:'';
     saveLocal();updateAuthUI();
-    if(user){ if(S.linked&&S.roomId)startSync(); }
+    if(user){ if(S.linked&&S.roomId)startSync(); maybeRegisterPush(); }
     else setSyncStatus('ログインすると同期できます');
+    updatePushUI();
   });
+}
+// ---------- プッシュ通知（標準Web Push） ----------
+// アプリを閉じていても届くプッシュのクライアント側。購読情報（pushSubs）を部屋に同期し、
+// チャット送信時にCloudflare Workerへ相手の購読情報を渡して送ってもらう。
+let swRegPromise=null, pushSubSaved=false, pushBusy=false;
+function pushSupported(){
+  return ('serviceWorker' in navigator)&&('PushManager' in window)&&('Notification' in window);
+}
+function urlBase64ToUint8Array(base64String){
+  const padding='='.repeat((4-base64String.length%4)%4);
+  const base64=(base64String+padding).replace(/-/g,'+').replace(/_/g,'/');
+  const rawData=atob(base64);
+  const outputArray=new Uint8Array(rawData.length);
+  for(let i=0;i<rawData.length;i++)outputArray[i]=rawData.charCodeAt(i);
+  return outputArray;
+}
+function registerSW(){
+  if(!swRegPromise){
+    // GitHub Pagesのサブパス（/aaa/）でも正しく効くよう、相対パスで登録する
+    swRegPromise=navigator.serviceWorker.register('./sw.js',{scope:'./'});
+  }
+  return swRegPromise;
+}
+function updatePushUI(){
+  const el=$('pushStatus');if(!el)return;
+  let text;
+  if(!pushSupported())text='プッシュ通知：このブラウザは対応していません（iPhoneはホーム画面に追加してから開いてね）';
+  else if(Notification.permission==='denied')text='プッシュ通知：許可されていません（ブラウザの設定で通知を許可してね）';
+  else if(pushSubSaved)text='プッシュ通知：有効';
+  else text='プッシュ通知：未設定';
+  el.textContent=text;
+}
+async function registerPushSubscription(){
+  // 許可済み前提でPush購読を作り、自分のuidの分だけ pushSubs に保存して同期する
+  if(pushBusy)return false;
+  if(!pushSupported()){updatePushUI();return false}
+  if(!auth||!auth.currentUser||!S.uid)return false;
+  if(!S.linked||!getRoomId())return false;
+  if(Notification.permission!=='granted'){updatePushUI();return false}
+  pushBusy=true;
+  try{
+    const reg=await registerSW();
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub){
+      sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlBase64ToUint8Array(VAPID_PUBLIC_KEY)});
+    }
+    if(!sub)return false;
+    const subJson=sub.toJSON?sub.toJSON():JSON.parse(JSON.stringify(sub));
+    if(!S.pushSubs||typeof S.pushSubs!=='object')S.pushSubs={};
+    if(JSON.stringify(S.pushSubs[S.uid])!==JSON.stringify(subJson)){S.pushSubs[S.uid]=subJson;save();}
+    pushSubSaved=true;updatePushUI();
+    return true;
+  }catch(e){console.warn('push subscription failed',e);updatePushUI();return false}
+  finally{pushBusy=false}
+}
+function maybeRegisterPush(){
+  // ログイン＋連携済みで、すでに通知が許可されていれば自動で購読を登録する
+  if(!pushSupported()){updatePushUI();return}
+  if(!auth||!auth.currentUser||!S.linked||!getRoomId())return;
+  if(Notification.permission==='granted')registerPushSubscription();
+  updatePushUI();
+}
+function partnerPushSubscription(){
+  if(!S.pushSubs||typeof S.pushSubs!=='object')return null;
+  for(const uidKey in S.pushSubs){
+    if(uidKey!==S.uid&&S.pushSubs[uidKey])return S.pushSubs[uidKey];
+  }
+  return null;
+}
+async function sendChatPush(text){
+  // チャット送信後に相手へプッシュを送る（失敗しても送信自体には影響しない）
+  try{
+    if(!PUSH_WORKER_URL||PUSH_WORKER_URL.indexOf('REPLACE_WITH')>=0)return;
+    if(!auth||!auth.currentUser)return;
+    const sub=partnerPushSubscription();
+    if(!sub)return;
+    const senderName=S.myName||'あなた';
+    const idToken=await auth.currentUser.getIdToken();
+    await fetch(PUSH_WORKER_URL+'/notify',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':'Bearer '+idToken},
+      body:JSON.stringify({subscription:sub,title:'Eternity',body:senderName+': '+text})
+    });
+  }catch(e){console.warn('push notify failed',e)}
 }
 // 同期するセクション。アルバム（写真）は1MBの制限を超えるため同期しない（端末内のみ）。
 const SECTIONS={
-  profile:['myName','partnerName','anniv','myBirth','partnerBirth'], // code/linkedCode/roomIdは同期しない（端末ごとのローカル情報）
+  profile:['myName','partnerName','anniv','myBirth','partnerBirth','pushSubs'], // code/linkedCode/roomIdは同期しない（端末ごとのローカル情報）。pushSubsは {uid: Push購読情報} で、相手の端末へプッシュを送るのに使う
   home:['moodMe','moodPartner','word','moodLog'],
   chat:['messages'],
   calendar:['events'],
@@ -125,7 +215,15 @@ async function pushToFirestore(){
   setSyncStatus('同期済み ✓');
 }
 function applyRemoteSection(sec,data){
-  SECTIONS[sec].forEach(f=>{if(data[f]!==undefined)S[f]=data[f]});
+  SECTIONS[sec].forEach(f=>{
+    if(data[f]===undefined)return;
+    if(f==='pushSubs'&&data[f]&&typeof data[f]==='object'){
+      // pushSubsは {uid: Push購読情報} の共有オブジェクト。相手の分を取り込みつつ、自分の分は自分の端末の値を正とする
+      const mine=(S.uid&&S.pushSubs)?S.pushSubs[S.uid]:undefined;
+      S.pushSubs={...data[f]};
+      if(mine)S.pushSubs[S.uid]=mine;
+    }else S[f]=data[f];
+  });
 }
 function startSync(){
   if(!firebaseReady||!db){setSyncStatus('オフライン（この端末だけに保存）');return}
@@ -193,7 +291,7 @@ window.addEventListener('offline',()=>setSyncStatus('オフライン（この端
 function createInvite(){
   const code=makeCode();
   S.roomId=code.toLowerCase();S.linked=true;
-  save();startSync();
+  save();startSync();maybeRegisterPush();
   showToast('招待リンクを作ったよ。パートナーに送ってね');
 }
 // 参加する側：コードを1回だけ入れる
@@ -201,7 +299,7 @@ function joinRoom(code){
   const c=String(code||'').trim().toUpperCase();
   if(c.length!==6){$('linkMsg').textContent='6文字のコードを入れてね';return false}
   S.roomId=c.toLowerCase();S.linked=true;
-  save();startSync();
+  save();startSync();maybeRegisterPush();
   $('linkMsg').textContent='連携しました💕 同期を始めます…';
   return true;
 }
@@ -262,11 +360,11 @@ function renderChat(){
   box.scrollTop=box.scrollHeight;
 }
 window.delMsg=id=>{S.messages=S.messages.filter(m=>m.id!==id);save()};
-$('sendChat').onclick=()=>{const t=$('chatInput').value.trim();if(!t)return;const who=S.view==='あなた'?'me':'partner';S.messages.push({id:uid(),who,text:t,date:todayStr()});$('chatInput').value='';renderChat();saveAsync();if(who==='partner')onPartnerMessage(t)};
+$('sendChat').onclick=()=>{const t=$('chatInput').value.trim();if(!t)return;const who=S.view==='あなた'?'me':'partner';S.messages.push({id:uid(),who,text:t,date:todayStr()});$('chatInput').value='';renderChat();saveAsync();if(who==='me')sendChatPush(t);if(who==='partner')onPartnerMessage(t)};
 function onPartnerMessage(t){if(S.notif&&S.notif.msg){showNotif('パートナーからのメッセージ',t);if(!$('page-chat').classList.contains('active')){S.unreadChat=(S.unreadChat||0)+1;saveLocal();renderBadge()}}}
 $('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('sendChat').click()});
 $('stamps').innerHTML=STAMPS.map(s=>'<button onclick="sendStamp(\''+s+'\')">'+s+'</button>').join('');
-window.sendStamp=s=>{const who=S.view==='あなた'?'me':'partner';S.messages.push({id:uid(),who,text:s,date:todayStr()});renderChat();saveAsync();addPetXp(1,0);if(who==='partner')onPartnerMessage(s)};
+window.sendStamp=s=>{const who=S.view==='あなた'?'me':'partner';S.messages.push({id:uid(),who,text:s,date:todayStr()});renderChat();saveAsync();addPetXp(1,0);if(who==='me')sendChatPush(s);if(who==='partner')onPartnerMessage(s)};
 // calendar
 let calMonth=new Date();calMonth.setDate(1);
 function renderCal(){
@@ -364,7 +462,7 @@ $('authLogout').onclick=async()=>{if(!auth)return;try{await auth.signOut();stopS
 // export/import
 $('exportData').onclick=()=>{const t=JSON.stringify(S);if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>$('ioMsg').textContent='共有データをコピーしました。相手に送ってね');else $('ioMsg').textContent=t};
 $('downloadData').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='couple-data.json';a.click()};
-$('importData').onclick=()=>{try{const d=JSON.parse($('importText').value.trim());if(!d||typeof d!=='object')throw 0;S=d;ensureWallet();if(!S.code)S.code=makeCode();if(!S.roomId&&S.linked&&S.linkedCode)S.roomId=String(S.linkedCode).trim().toLowerCase();save();$('ioMsg').textContent='読み込みました💕 ふたりのデータがそろいました'}catch(e){$('ioMsg').textContent='読み込めませんでした。コピーしたテキストが正しいか確認してね'}};
+$('importData').onclick=()=>{try{const d=JSON.parse($('importText').value.trim());if(!d||typeof d!=='object')throw 0;S=d;ensureWallet();if(!S.pushSubs||typeof S.pushSubs!=='object')S.pushSubs={};if(!S.code)S.code=makeCode();if(!S.roomId&&S.linked&&S.linkedCode)S.roomId=String(S.linkedCode).trim().toLowerCase();save();$('ioMsg').textContent='読み込みました💕 ふたりのデータがそろいました'}catch(e){$('ioMsg').textContent='読み込めませんでした。コピーしたテキストが正しいか確認してね'}};
 // sample / reset
 $('sampleData').onclick=()=>{S.myName='あなた';S.partnerName='パートナー';S.anniv='2025-11-30';S.roomId=S.roomId||makeCode().toLowerCase();S.myBirth='2000-04-01';S.partnerBirth='2000-05-02';S.linked=true;S.love=42;S.wallet={coins:150,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:todayStr()};S.word='今日もありがとう、大好きだよ';S.messages=[{id:uid(),who:'partner',text:'おはよう☀️ 今日はデート楽しみだね',date:todayStr()},{id:uid(),who:'me',text:'おはよう！楽しみ💕',date:todayStr()}];S.events=[{id:uid(),date:todayStr(),title:'カフェデート',kind:'デート'}];S.diary=[{id:uid(),date:todayStr(),title:'はじめてのカフェ',mood:'😊 楽しかった',body:'ふたりでケーキを食べた。とても幸せだった。'}];S.todos=[{id:uid(),text:'牛乳を買う',who:'あなた',done:false}];S.bucket=[{id:uid(),text:'海に行きたい',done:false}];S.annis=[{id:uid(),name:'付き合った日',date:'2025-11-30'}];save();alert('サンプルを入れました')};
 $('resetData').onclick=()=>{if(confirm('本当にすべてのデータを消しますか？')){localStorage.removeItem(KEY);location.reload()}};
@@ -536,6 +634,7 @@ function renderNotifCenter(){
   if($('notifDaily'))$('notifDaily').checked=!!(S.notif&&S.notif.daily);
   if($('notifAnni'))$('notifAnni').checked=!!(S.notif&&S.notif.anni);
   if($('futariTime'))$('futariTime').value=S.futariTime||'21:00';
+  updatePushUI();
 }
 function pushNotifLog(title,body){
   S.notifLog=S.notifLog||[];S.notifLog.push({title,body,time:new Date().toLocaleString('ja-JP')});
@@ -571,7 +670,18 @@ function checkReminders(){
 }
 function renderAll(){renderHome();renderChat();renderCal();renderDiary();renderAlbum();renderTodos();renderQ();renderLetters();renderAnnis();renderIdeas();renderPet();renderWallet();renderMoodChart();renderNotifCenter();renderBadge();renderProfileSettings();updateAuthUI()}
 $('diaryDate').value=todayStr();$('evDate').value=todayStr();
-if($('notifPerm'))$('notifPerm').onclick=()=>{if(!('Notification' in window)){alert('このブラウザは通知に対応していません');return}Notification.requestPermission().then(p=>{renderNotifCenter();if(p==='granted')showToast('通知をオンにしたよ');else showToast('通知が許可されなかったよ')})};
+if($('notifPerm'))$('notifPerm').onclick=()=>{if(!('Notification' in window)){alert('このブラウザは通知に対応していません');return}Notification.requestPermission().then(p=>{renderNotifCenter();if(p==='granted'){showToast('通知をオンにしたよ');maybeRegisterPush()}else showToast('通知が許可されなかったよ')})};
+if($('pushEnable'))$('pushEnable').onclick=async()=>{
+  if(!pushSupported()){showToast('このブラウザはプッシュ通知に対応していません。iPhoneはホーム画面に追加してから開いてね');updatePushUI();return}
+  if(!auth||!auth.currentUser){showToast('プッシュ通知にはログインが必要だよ');return}
+  if(!S.linked||!getRoomId()){showToast('まず招待リンクかコードで連携してね');return}
+  try{
+    const p=await Notification.requestPermission();
+    if(p!=='granted'){showToast('通知が許可されなかったよ');updatePushUI();return}
+    const ok=await registerPushSubscription();
+    showToast(ok?'プッシュ通知を有効にしたよ':'プッシュ通知を設定できませんでした。ネットを確認してね');
+  }catch(e){showToast('プッシュ通知を設定できませんでした');updatePushUI()}
+};
 if($('notifMsg'))$('notifMsg').onchange=e=>{S.notif.msg=e.target.checked;saveLocal()};
 if($('notifDaily'))$('notifDaily').onchange=e=>{S.notif.daily=e.target.checked;saveLocal()};
 if($('notifAnni'))$('notifAnni').onchange=e=>{S.notif.anni=e.target.checked;saveLocal()};
@@ -580,5 +690,7 @@ if($('syncNow'))$('syncNow').onclick=()=>{if(!S.linked){showToast('まず招待�
 applyInviteFromUrl();
 checkReminders();setInterval(checkReminders,60000);
 renderAll();
+updatePushUI();
+maybeRegisterPush();
 if(inviteJoined)showToast('連携しました💕');
 if(S.linked)startSync();else setSyncStatus('オフライン（この端末だけに保存）');
