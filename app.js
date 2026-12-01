@@ -8,7 +8,7 @@ function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){
 function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll();scheduleSync()}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function saveAsync(){const run=()=>{saveLocal();scheduleSync()};if(window.requestIdleCallback){try{requestIdleCallback(run,{timeout:500});return}catch(e){}}setTimeout(run,0)}
-let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',roomId:'',uid:'',love:20,moodMe:'',moodPartner:'',word:'',view:'あなた',messages:[],events:[],diary:[],album:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},wallet:{coins:0,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:''},bestScores:{tap:0,catch:0,quiz:0,memory:0},soundOn:true,moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
+let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',roomId:'',uid:'',love:20,moodMe:'',moodPartner:'',word:'',messages:[],events:[],diary:[],album:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},wallet:{coins:0,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:''},bestScores:{tap:0,catch:0,quiz:0,memory:0},soundOn:true,moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
 // Migration for data saved by earlier versions
 if(!S.futariTime)S.futariTime='21:00';
 if(!S.notif)S.notif={msg:true,daily:true,anni:true};
@@ -44,7 +44,7 @@ function normalizeState(){
   for(const k in S.members){const m=S.members[k];if(!m||typeof m!=='object'||Array.isArray(m)){delete S.members[k];continue}S.members[k]={email:typeof m.email==='string'?m.email:'',name:typeof m.name==='string'?m.name:'',lastSeen:typeof m.lastSeen==='number'?m.lastSeen:0}}
   for(const k in S.lastRead){if(typeof S.lastRead[k]!=='string')delete S.lastRead[k]}
   ['myName','partnerName','anniv','myBirth','partnerBirth','word','moodMe','moodPartner','code','linkedCode','roomId','uid','qDate','lastDailyNotified','lastAnniNotified'].forEach(k=>{S[k]=str(S[k])});
-  if(S.view!=='あなた'&&S.view!=='パートナー')S.view='あなた';
+  delete S.view; // 旧表示切替の残りを消す（送信者はfromのuidだけで判定）
   if(typeof S.qIndex!=='number')S.qIndex=0;
   if(typeof S.unreadChat!=='number')S.unreadChat=0;
   if(typeof S.linked!=='boolean')S.linked=!!S.linked;
@@ -504,6 +504,7 @@ function switchPage(name){
   document.querySelectorAll('.bottomnav button').forEach(x=>x.classList.toggle('active',x.dataset.page===name));
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   const pg=$('page-'+name);if(pg)pg.classList.add('active');
+  document.body.classList.toggle('chat-open',name==='chat'); // チャットは全画面DM表示（ヘッダーとタブバーを隠す）
   if(name==='chat'){S.unreadChat=0;saveLocal();renderBadge();forceScrollChat=true;renderChat();maybeMarkRead()}
   window.scrollTo(0,0);
 }
@@ -569,14 +570,13 @@ function renderProfileSettings(){
 }
 $('saveMood').onclick=()=>{S.moodMe=$('moodMe').value;S.moodPartner=$('moodPartner').value;S.moodLog.push({date:todayStr(),who:'あなた',mood:S.moodMe},{date:todayStr(),who:'パートナー',mood:S.moodPartner});addPetXp(2,1);save()};
 $('saveWord').onclick=()=>{S.word=$('dailyWord').value.trim();save()};
-$('viewToggle').onclick=()=>{S.view=S.view==='あなた'?'パートナー':'あなた';$('viewToggle').textContent=S.view+'表示';save()};
-// chat（Instagram DM風：吹き出し・既読・入力中・リアクション・返信・写真/動画）
-function myChatId(){return S.view==='パートナー'?'partner-demo':(S.uid||'me-local')}
+// chat（Instagram DM風：吹き出し・既読・入力中・リアクション・返信・写真/動画/ボイス）
+function myChatId(){return S.uid||'me-local'}
 function isMineMsg(m){if(!m||typeof m!=='object')return false;if(m.from)return m.from===myChatId();return m.who==='me'}
-function msgPreview(m){if(!m)return'';if(m.type==='photo')return'写真を送りました';if(m.type==='video')return'動画を送りました';return m.text||''}
+function msgPreview(m){if(!m)return'';if(m.type==='photo')return'写真を送りました';if(m.type==='video')return'動画を送りました';if(m.type==='audio')return'ボイスメッセージを送りました';return m.text||''}
 function msgTs(m){if(m&&typeof m.ts==='number')return m.ts;const d=new Date((m&&m.date)||todayStr());return isNaN(d)?0:d.getTime()}
 function fmtClock(ts){const d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
-function dateLabel(ds){if(ds===todayStr())return'今日';const y=new Date(Date.now()-86400000).toISOString().slice(0,10);if(ds===y)return'昨日';const d=new Date(ds);return isNaN(d)?ds:(d.getMonth()+1)+'月'+d.getDate()+'日'}
+function dateLabel(ds){if(ds===todayStr())return'今日';const yd=new Date(Date.now()-86400000);const y=yd.getFullYear()+'-'+String(yd.getMonth()+1).padStart(2,'0')+'-'+String(yd.getDate()).padStart(2,'0');if(ds===y)return'昨日';const d=new Date(ds);return isNaN(d)?ds:(d.getMonth()+1)+'月'+d.getDate()+'日'}
 function isEmojiOnly(t){return !!t&&t.length<=8&&/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+$/u.test(t)}
 let forceScrollChat=true, chatSig='';
 let replyDraft=null, menuMsgId=null;
@@ -610,8 +610,10 @@ function partnerTyping(){
   return false;
 }
 function updateTypingUI(){
-  const r=$('typingRow');if(r)r.classList.toggle('hidden',!partnerTyping());
-  const ps=$('chatPeerState');if(ps)ps.textContent=partnerTyping()?'入力中…':'';
+  const typing=partnerTyping();
+  const r=$('typingRow');if(r)r.classList.toggle('hidden',!typing);
+  const ps=$('chatPeerState');if(ps)ps.textContent=typing?'入力中…':(S.word||'Eternity');
+  if(typing){const box=$('chatBox');if(box&&box.scrollHeight-box.scrollTop-box.clientHeight<200)box.scrollTop=box.scrollHeight}
 }
 setInterval(updateTypingUI,1500);
 function writeTyping(active){
@@ -661,9 +663,9 @@ async function loadMedia(id){
       b64+=(cs.data()||{}).data||'';
     }
     let out;
-    if(meta.type==='video'){
+    if(meta.type==='video'||meta.type==='audio'){
       const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
-      out={type:'video',url:URL.createObjectURL(new Blob([bytes],{type:meta.mime||'video/mp4'}))};
+      out={type:meta.type,url:URL.createObjectURL(new Blob([bytes],{type:meta.mime||(meta.type==='audio'?'audio/mp4':'video/mp4')})),duration:typeof meta.duration==='number'?meta.duration:0};
     }else{
       out={type:'photo',url:'data:image/jpeg;base64,'+b64,w:meta.w||0,h:meta.h||0};
       try{localStorage.setItem('eternity-media-'+id,JSON.stringify(out))}catch(e){}
@@ -681,6 +683,22 @@ async function deleteMedia(id){
     try{localStorage.removeItem('eternity-media-'+id)}catch(e){}
   }catch(e){console.warn('media delete failed',e)}
 }
+async function uploadMediaChunks(mediaId,meta,b64,localId){
+  const chunks=[];for(let i=0;i<b64.length;i+=MEDIA_CHUNK)chunks.push(b64.slice(i,i+MEDIA_CHUNK));
+  const ref=mediaRef(mediaId);
+  await ref.set(sanitizeForFirestore(Object.assign({},meta,{chunks:chunks.length})));
+  for(let i=0;i<chunks.length;i++){
+    await ref.collection('chunks').doc(String(i).padStart(4,'0')).set({data:chunks[i]});
+    const p=pendingUploads.get(localId);if(p){p.progress=Math.round((i+1)/chunks.length*100);renderChat()}
+  }
+}
+function finishMediaMessage(m,pushText){
+  if(replyDraft){m.replyTo={id:replyDraft.id,text:replyDraft.text};clearReply()}
+  S.messages.push(m);
+  forceScrollChat=true;renderChat();saveAsync();writeTyping(false);
+  sendChatPush(pushText);
+  maybeMarkRead();
+}
 async function handleChatFile(file){
   if(!file)return;
   if(!S.linked||!getRoomId()||!auth||!auth.currentUser){showToast('写真・動画の送信にはログインと連携が必要です');return}
@@ -696,51 +714,127 @@ async function handleChatFile(file){
     if(isPhoto){const r=await compressPhoto(file);b64=r.b64;w=r.w;h=r.h;mime='image/jpeg'}
     else b64=await blobToBase64(file);
     const mediaId=uid();
-    const chunks=[];for(let i=0;i<b64.length;i+=MEDIA_CHUNK)chunks.push(b64.slice(i,i+MEDIA_CHUNK));
-    const ref=mediaRef(mediaId);
-    await ref.set(sanitizeForFirestore({type:isVideo?'video':'photo',chunks:chunks.length,createdBy:myChatId(),createdAt:Date.now(),w,h,mime,size:file.size}));
-    for(let i=0;i<chunks.length;i++){
-      await ref.collection('chunks').doc(String(i).padStart(4,'0')).set({data:chunks[i]});
-      const p=pendingUploads.get(localId);if(p){p.progress=Math.round((i+1)/chunks.length*100);renderChat()}
-    }
+    await uploadMediaChunks(mediaId,{type:isVideo?'video':'photo',createdBy:myChatId(),createdAt:Date.now(),w,h,mime,size:file.size},b64,localId);
     if(isVideo){const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);mediaCache.set(mediaId,{type:'video',url:URL.createObjectURL(new Blob([bytes],{type:mime}))})}
     else{const out={type:'photo',url:'data:image/jpeg;base64,'+b64,w,h};mediaCache.set(mediaId,out);try{localStorage.setItem('eternity-media-'+mediaId,JSON.stringify(out))}catch(e){}}
-    const m={id:uid(),from:myChatId(),who:S.view==='あなた'?'me':'partner',type:isVideo?'video':'photo',mediaId,text:'',date:todayStr(),ts:Date.now()};
-    if(replyDraft){m.replyTo={id:replyDraft.id,text:replyDraft.text};clearReply()}
-    S.messages.push(m);
     pendingUploads.delete(localId);
-    forceScrollChat=true;renderChat();saveAsync();writeTyping(false);
-    if(S.view==='あなた')sendChatPush(isVideo?'動画を送りました':'写真を送りました');
-    if(S.view==='パートナー')onPartnerMessage(isVideo?'動画を送りました':'写真を送りました');
-    maybeMarkRead();
+    finishMediaMessage({id:uid(),from:myChatId(),who:'me',type:isVideo?'video':'photo',mediaId,text:'',date:todayStr(),ts:Date.now()},isVideo?'動画を送りました':'写真を送りました');
   }catch(e){
     console.warn('media upload failed',e);
     const p=pendingUploads.get(localId);if(p){p.error=true;renderChat()}
     showToast('送信できませんでした（'+((e&&e.code)||'エラー')+'）');
   }
 }
+async function uploadVoice(blob,duration){
+  const localId='up'+uid();
+  pendingUploads.set(localId,{type:'audio',progress:0,error:false,voice:{blob,duration}});
+  forceScrollChat=true;renderChat();
+  try{
+    const b64=await blobToBase64(blob);
+    const mediaId=uid();
+    const mime=blob.type||'audio/mp4';
+    await uploadMediaChunks(mediaId,{type:'audio',createdBy:myChatId(),createdAt:Date.now(),mime,duration,size:blob.size},b64,localId);
+    mediaCache.set(mediaId,{type:'audio',url:URL.createObjectURL(blob),duration});
+    pendingUploads.delete(localId);
+    finishMediaMessage({id:uid(),from:myChatId(),who:'me',type:'audio',mediaId,duration,text:'',date:todayStr(),ts:Date.now()},'ボイスメッセージを送りました');
+  }catch(e){
+    console.warn('voice upload failed',e);
+    const p=pendingUploads.get(localId);if(p){p.error=true;renderChat()}
+    showToast('送信できませんでした（'+((e&&e.code)||'エラー')+'）');
+  }
+}
+// --- ボイスメッセージ録音（最大60秒） ---
+let mediaRecorder=null,recChunks=[],recStream=null,recStartAt=0,recTimer=null,recSend=false;
+function fmtDur(s){s=Math.max(0,Math.round(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function updateRecUI(){
+  const el=$('recTime');if(el)el.textContent=fmtDur((Date.now()-recStartAt)/1000);
+  if(Date.now()-recStartAt>=60000)stopRecording(true);
+}
+async function startRecording(){
+  if(mediaRecorder&&mediaRecorder.state==='recording')return;
+  if(!S.linked||!getRoomId()||!auth||!auth.currentUser){showToast('ボイスメッセージの送信にはログインと連携が必要です');return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof MediaRecorder==='undefined'){showToast('この端末ではボイスメッセージが使えません');return}
+  try{recStream=await navigator.mediaDevices.getUserMedia({audio:true})}
+  catch(e){showToast('マイクの許可が必要です。設定でマイクを許可してね');return}
+  recChunks=[];recSend=false;
+  const mime=(MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported('audio/mp4'))?'audio/mp4':((MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported('audio/webm'))?'audio/webm':'');
+  try{mediaRecorder=new MediaRecorder(recStream,mime?{mimeType:mime}:undefined)}
+  catch(e){showToast('この端末ではボイスメッセージが使えません');recStream.getTracks().forEach(t=>t.stop());recStream=null;return}
+  mediaRecorder.ondataavailable=e=>{if(e.data&&e.data.size)recChunks.push(e.data)};
+  mediaRecorder.onstop=()=>{
+    clearInterval(recTimer);recTimer=null;
+    if(recStream){recStream.getTracks().forEach(t=>t.stop());recStream=null}
+    const bar=$('recordBar');if(bar)bar.classList.add('hidden');
+    const ib=$('chatInputBar');if(ib)ib.classList.remove('hidden');
+    if(recSend&&recChunks.length){
+      const blob=new Blob(recChunks,{type:(mediaRecorder&&mediaRecorder.mimeType)||'audio/mp4'});
+      uploadVoice(blob,Math.max(1,Math.round((Date.now()-recStartAt)/1000)));
+    }
+    mediaRecorder=null;
+  };
+  mediaRecorder.start();
+  recStartAt=Date.now();
+  const bar=$('recordBar');if(bar)bar.classList.remove('hidden');
+  const ib=$('chatInputBar');if(ib)ib.classList.add('hidden');
+  updateRecUI();
+  recTimer=setInterval(updateRecUI,250);
+}
+function stopRecording(send){
+  recSend=!!send;
+  if(mediaRecorder&&mediaRecorder.state!=='inactive')mediaRecorder.stop();
+}
 
 // --- 描画 ---
+const MOCHI_SVG='<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#ffd6e7"/><ellipse cx="50" cy="58" rx="32" ry="28" fill="#ffb7d1"/><ellipse cx="39" cy="56" rx="3.2" ry="4.5" fill="#3a2c36"/><ellipse cx="61" cy="56" rx="3.2" ry="4.5" fill="#3a2c36"/><path d="M45 63 Q50 68 55 63" fill="none" stroke="#3a2c36" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="31" cy="63" rx="5" ry="2.6" fill="#ff8fb5" opacity=".8"/><ellipse cx="69" cy="63" rx="5" ry="2.6" fill="#ff8fb5" opacity=".8"/><path d="M64 26 L76 19 L75 31 Z" fill="#ff5c8c"/><path d="M64 26 L55 18 L56 30 Z" fill="#ff5c8c"/><circle cx="64" cy="26" r="3.4" fill="#e5487c"/></svg>';
+const PLAY_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 L18.5 12 L8 18.5 Z" fill="#fff"/></svg>';
+const PAUSE_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5.5" width="3.4" height="13" rx="1.2" fill="#fff"/><rect x="13.6" y="5.5" width="3.4" height="13" rx="1.2" fill="#fff"/></svg>';
 function chatSignature(){
   const msgs=S.messages||[];
-  return msgs.length+'|'+(msgs.length?msgs[msgs.length-1].id:'')+'|'+msgs.map(m=>m.reactions?Object.keys(m.reactions).length:0).join(',')+'|'+partnerReadIndex()+'|'+pendingUploads.size+'|'+[...pendingUploads.values()].map(p=>p.progress+(p.error?'e':'')).join(',');
+  return msgs.length+'|'+(msgs.length?msgs[msgs.length-1].id:'')+'|'+msgs.map(m=>m.reactions?Object.values(m.reactions).join(''):'').join(',')+'|'+partnerReadIndex()+'|'+pendingUploads.size+'|'+[...pendingUploads.values()].map(p=>p.progress+(p.error?'e':'')).join(',');
 }
-function bubbleHtml(m,groupLast){
+function reactionBadgeHtml(m){
+  if(!m.reactions||typeof m.reactions!=='object')return'';
+  const emojis=[];
+  for(const k in m.reactions){const e=m.reactions[k];if(typeof e==='string'&&e&&!emojis.includes(e))emojis.push(e)}
+  return emojis.length?'<span class="reaction-badge">'+emojis.map(esc).join('')+'</span>':'';
+}
+function waveBars(seed){
+  let h=0;const s=String(seed||'x');for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;
+  let out='';for(let i=0;i<26;i++){h=(h*1103515245+12345)>>>0;out+='<span style="height:'+(5+(h%15))+'px"></span>'}
+  return out;
+}
+function audioPlayerHtml(m){
+  return '<div class="audio-player media-box" data-media="'+esc(m.mediaId||'')+'" data-mtype="audio">'
+    +'<button class="audio-play" data-audio-play="'+esc(m.id)+'" aria-label="再生">'+PLAY_SVG+'</button>'
+    +'<div class="audio-wave">'+waveBars(m.id||m.mediaId)+'</div>'
+    +'<span class="audio-dur">'+fmtDur(m.duration||0)+'</span></div>';
+}
+function bubbleHtml(m,groupFirst,groupLast){
   const mine=isMineMsg(m);
-  let inner='';
-  if(m.replyTo&&m.replyTo.text)inner+='<div class="quote">'+esc(m.replyTo.text)+'</div>';
-  if(m.type==='photo'||m.type==='video'){
-    inner+='<div class="media-box" data-media="'+esc(m.mediaId||'')+'" data-mtype="'+m.type+'"><div class="media-loading">'+(m.type==='video'?'🎬 動画を読み込み中…':'🖼️ 写真を読み込み中…')+'</div></div>';
-    if(m.text)inner+='<div class="bubble-text">'+esc(m.text)+'</div>';
-  }else if(isEmojiOnly(m.text||'')){
-    inner+='<div class="emoji-big">'+esc(m.text)+'</div>';
-  }else{
-    inner+='<div class="bubble-text">'+esc(m.text||'')+'</div>';
+  const side=mine?'me':'partner';
+  const gcls=groupFirst&&groupLast?'g-single':groupFirst?'g-first':groupLast?'g-last':'g-mid';
+  const badge=reactionBadgeHtml(m);
+  let h='<div class="msg-row '+side+(groupFirst?' group-first':'')+(badge?' has-reaction':'')+'">';
+  if(!mine)h+='<span class="msg-avatar">'+(groupLast?MOCHI_SVG:'')+'</span>';
+  h+='<div class="bubble-wrap">';
+  if(m.replyTo&&m.replyTo.text){
+    h+='<div class="reply-quote '+side+'"><div class="reply-label-line">返信しました</div><div class="quoted-bubble">'+esc(m.replyTo.text)+'</div></div>';
   }
-  const rc=m.reactions?Object.keys(m.reactions).length:0;
-  const badge=rc?'<span class="reaction-badge">❤️'+(rc>1?' '+rc:'')+'</span>':'';
-  const avatar=!mine?('<span class="avatar'+(groupLast?'':' avatar-empty')+'">'+(groupLast?'🍡':'')+'</span>'):'';
-  return '<div class="msg-row '+(mine?'me':'partner')+'">'+avatar+'<div class="bubble-wrap"><div class="bubble '+(mine?'me':'partner')+'" data-mid="'+esc(m.id)+'">'+inner+badge+'</div></div></div>';
+  const isMedia=m.type==='photo'||m.type==='video';
+  const isAudio=m.type==='audio';
+  h+='<div class="bubble '+side+' '+gcls+(isMedia?' media-bubble':'')+((!isMedia&&!isAudio&&isEmojiOnly(m.text||''))?' emoji-bubble':'')+'" data-mid="'+esc(m.id)+'">';
+  if(isMedia){
+    h+='<div class="media-box" data-media="'+esc(m.mediaId||'')+'" data-mtype="'+m.type+'"><div class="media-loading">'+(m.type==='video'?'🎬 動画を読み込み中…':'🖼️ 写真を読み込み中…')+'</div></div>';
+    if(m.text)h+='<div class="bubble-text media-caption">'+esc(m.text)+'</div>';
+  }else if(isAudio){
+    h+=audioPlayerHtml(m);
+  }else if(isEmojiOnly(m.text||'')){
+    h+='<div class="emoji-big">'+esc(m.text)+'</div>';
+  }else{
+    h+='<div class="bubble-text">'+esc(m.text||'')+'</div>';
+  }
+  h+=badge+'</div></div></div>';
+  return h;
 }
 function renderChat(){
   const box=$('chatBox');if(!box)return;
@@ -756,26 +850,29 @@ function renderChat(){
   let h='',lastDate='';
   msgs.forEach((m,i)=>{
     const d=m.date||todayStr();
-    if(d!==lastDate){lastDate=d;h+='<div class="date-sep"><span>'+esc(dateLabel(d))+'</span></div>'}
-    const next=msgs[i+1];
+    if(d!==lastDate){lastDate=d;h+='<div class="date-sep">'+esc(dateLabel(d))+'</div>'}
+    const prev=msgs[i-1],next=msgs[i+1];
+    const groupFirst=!prev||isMineMsg(prev)!==isMineMsg(m)||(prev.date||todayStr())!==d||(msgTs(m)-msgTs(prev))>5*60000;
     const groupLast=!next||isMineMsg(next)!==isMineMsg(m)||(next.date||todayStr())!==d||(msgTs(next)-msgTs(m))>5*60000;
-    h+=bubbleHtml(m,groupLast);
+    h+=bubbleHtml(m,groupFirst,groupLast);
     if(groupLast){
       h+='<div class="msg-meta '+(isMineMsg(m)?'me':'partner')+'">'+fmtClock(msgTs(m))+(i===lastReadShown?'　既読':'')+'</div>';
     }
   });
   pendingUploads.forEach((p,localId)=>{
-    h+='<div class="msg-row me"><div class="bubble-wrap"><div class="bubble me pending">'+(p.error?'<div class="bubble-text">送信できませんでした</div><div class="pending-actions"><button data-retry="'+esc(localId)+'">再送</button><button data-drop="'+esc(localId)+'">削除</button></div>':'<div class="bubble-text">'+(p.type==='video'?'🎬 動画':'🖼️ 写真')+'を送信中… '+p.progress+'%</div><div class="progress"><div style="width:'+p.progress+'%"></div></div>')+'</div></div></div>';
+    const label=p.type==='video'?'🎬 動画':p.type==='audio'?'🎤 ボイスメッセージ':'🖼️ 写真';
+    h+='<div class="msg-row me group-first"><div class="bubble-wrap"><div class="bubble me pending">'+(p.error?'<div class="bubble-text">送信できませんでした</div><div class="pending-actions"><button data-retry="'+esc(localId)+'">再送</button><button data-drop="'+esc(localId)+'">削除</button></div>':'<div class="bubble-text">'+label+'を送信中… '+p.progress+'%</div><div class="progress"><div style="width:'+p.progress+'%"></div></div>')+'</div></div></div>';
   });
-  box.innerHTML=h||'<p class="muted center">まだメッセージはありません。最初のメッセージを送ってみよう</p>';
+  box.innerHTML=h||'<p class="dm-empty">まだメッセージはありません。最初のメッセージを送ってみよう</p>';
   observeMedia();
+  syncAudioUI();
   if(forceScrollChat||nearBottom){box.scrollTop=box.scrollHeight;forceScrollChat=false}
   updateTypingUI();
 }
 function renderChatHead(){
   const pn=$('chatPeerName');
-  if(pn)pn.textContent=S.view==='あなた'?(S.partnerName||'パートナー'):(S.myName||'あなた');
-  const vt=$('viewToggle');if(vt)vt.textContent=S.view+'表示';
+  if(pn)pn.textContent=S.partnerName||'パートナー';
+  updateTypingUI();
 }
 let mediaObserver=null;
 function observeMedia(){
@@ -791,10 +888,16 @@ function observeMedia(){
 async function fillMedia(el){
   const id=el.dataset.media;if(!id)return;
   el.dataset.done='1';
+  const isAudio=el.dataset.mtype==='audio';
   try{
     const o=await loadMedia(id);
     if(!o)throw new Error('load failed');
-    if(o.type==='video'){
+    if(o.type==='audio'){
+      audioUrlCache.set(id,o.url);
+      el.dataset.url=o.url;
+      const d=el.querySelector('.audio-dur');if(d&&o.duration)d.textContent=fmtDur(o.duration);
+      syncAudioUI();
+    }else if(o.type==='video'){
       el.innerHTML='<video class="chat-video" controls playsinline preload="metadata" src="'+o.url+'"></video>';
       const v=el.querySelector('video');
       if(v)v.addEventListener('loadeddata',()=>{try{const cv=document.createElement('canvas');cv.width=v.videoWidth||320;cv.height=v.videoHeight||240;cv.getContext('2d').drawImage(v,0,0,cv.width,cv.height);v.poster=cv.toDataURL('image/jpeg',0.7)}catch(e){}},{once:true});
@@ -803,24 +906,71 @@ async function fillMedia(el){
     }
   }catch(e){
     el.dataset.done='';
-    el.innerHTML='<div class="media-error">読み込めませんでした<br><button data-media-retry="'+esc(id)+'">再試行</button></div>';
+    if(isAudio){
+      const d=el.querySelector('.audio-dur');if(d)d.textContent='再試行';
+    }else{
+      el.innerHTML='<div class="media-error">読み込めませんでした<br><button data-media-retry="'+esc(id)+'">再試行</button></div>';
+    }
   }
+}
+// --- ボイスメッセージ再生 ---
+let playingAudio=null; // {id, audio}
+const audioUrlCache=new Map();
+async function toggleAudioPlay(mid){
+  const m=(S.messages||[]).find(x=>x.id===mid);if(!m||!m.mediaId)return;
+  if(playingAudio&&playingAudio.id===mid){
+    if(playingAudio.audio.paused){try{await playingAudio.audio.play()}catch(e){}}else playingAudio.audio.pause();
+    syncAudioUI();return;
+  }
+  if(playingAudio){try{playingAudio.audio.pause()}catch(e){}playingAudio=null}
+  let url=audioUrlCache.get(m.mediaId);
+  if(!url){
+    try{const o=await loadMedia(m.mediaId);if(!o||!o.url)throw new Error('load failed');url=o.url;audioUrlCache.set(m.mediaId,url)}
+    catch(e){showToast('ボイスメッセージを読み込めませんでした');return}
+  }
+  const audio=new Audio(url);
+  playingAudio={id:mid,audio};
+  audio.addEventListener('timeupdate',syncAudioUI);
+  audio.addEventListener('ended',()=>{playingAudio=null;syncAudioUI()});
+  audio.addEventListener('pause',syncAudioUI);
+  audio.addEventListener('play',syncAudioUI);
+  try{await audio.play()}catch(e){showToast('再生できませんでした');playingAudio=null}
+  syncAudioUI();
+}
+function syncAudioUI(){
+  document.querySelectorAll('[data-audio-play]').forEach(btn=>{
+    const id=btn.dataset.audioPlay;
+    const active=playingAudio&&playingAudio.id===id;
+    btn.innerHTML=active&&!playingAudio.audio.paused?PAUSE_SVG:PLAY_SVG;
+    const player=btn.closest('.audio-player');if(!player)return;
+    const bars=player.querySelectorAll('.audio-wave span');
+    let frac=0;
+    if(active&&playingAudio.audio.duration)frac=playingAudio.audio.currentTime/playingAudio.audio.duration;
+    const n=Math.round(frac*bars.length);
+    bars.forEach((b,i)=>b.classList.toggle('played',i<n));
+    const dur=player.querySelector('.audio-dur');
+    if(dur){const m=(S.messages||[]).find(x=>x.id===id);dur.textContent=active?fmtDur(playingAudio.audio.currentTime):fmtDur(m?m.duration||0:0)}
+  });
 }
 
 // --- 送信・入力 ---
 function autoGrowInput(){const i=$('chatInput');if(!i)return;i.style.height='auto';i.style.height=Math.min(120,i.scrollHeight)+'px'}
-function updateSendBtn(){const b=$('sendChat');if(b)b.disabled=!$('chatInput').value.trim()}
+function updateSendBtn(){
+  // 文字が入ったら右側のアイコンを「送信」に切り替える（Instagram DM風）
+  const has=$('chatInput').value.trim().length>0;
+  const acts=$('inputActions');if(acts)acts.classList.toggle('hidden',has);
+  const b=$('sendChat');if(b)b.classList.toggle('hidden',!has);
+}
 function clearReply(){replyDraft=null;const r=$('replyBar');if(r)r.classList.add('hidden')}
 function setReply(m){replyDraft={id:m.id,text:msgPreview(m).slice(0,60)};const r=$('replyBar');if(r){$('replySnippet').textContent=replyDraft.text;r.classList.remove('hidden')}const i=$('chatInput');if(i)i.focus()}
 function sendTextMessage(){
   const input=$('chatInput');const t=input.value.trim();if(!t)return;
-  const m={id:uid(),from:myChatId(),who:S.view==='あなた'?'me':'partner',type:'text',text:t,date:todayStr(),ts:Date.now()};
+  const m={id:uid(),from:myChatId(),who:'me',type:'text',text:t,date:todayStr(),ts:Date.now()};
   if(replyDraft){m.replyTo={id:replyDraft.id,text:replyDraft.text};clearReply()}
   S.messages.push(m);
   input.value='';autoGrowInput();updateSendBtn();
   forceScrollChat=true;renderChat();saveAsync();writeTyping(false);
-  if(S.view==='あなた')sendChatPush(t);
-  if(S.view==='パートナー')onPartnerMessage(t);
+  sendChatPush(t);
   maybeMarkRead();
 }
 $('sendChat').onclick=sendTextMessage;
@@ -829,44 +979,94 @@ $('chatInput').addEventListener('keydown',e=>{
 });
 $('chatInput').addEventListener('input',()=>{autoGrowInput();updateSendBtn();writeTyping(true)});
 $('chatInput').addEventListener('blur',()=>setTimeout(()=>writeTyping(false),300));
-$('attachBtn').onclick=()=>{if(!S.linked||!getRoomId()||!auth||!auth.currentUser){showToast('写真・動画の送信にはログインと連携が必要です');return}$('chatFile').click()};
+function openFilePicker(kind){
+  if(!S.linked||!getRoomId()||!auth||!auth.currentUser){showToast('写真・動画の送信にはログインと連携が必要です');return}
+  const f=$('chatFile');if(!f)return;
+  if(kind==='camera'){f.accept='image/*,video/*';f.setAttribute('capture','environment')}
+  else if(kind==='image'){f.accept='image/*';f.removeAttribute('capture')}
+  else{f.accept='image/*,video/*';f.removeAttribute('capture')}
+  f.click();
+}
+$('cameraBtn').onclick=()=>openFilePicker('camera');
+$('imageBtn').onclick=()=>openFilePicker('image');
+$('attachBtn').onclick=()=>openFilePicker('file');
 $('chatFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';handleChatFile(f)});
 $('replyCancel').onclick=clearReply;
+$('chatBack').onclick=()=>switchPage('home');
+$('callBtn').onclick=()=>showToast('通話はまだできないよ');
+$('videoBtn').onclick=()=>showToast('通話はまだできないよ');
+$('micBtn').onclick=startRecording;
+$('recCancel').onclick=()=>stopRecording(false);
+$('recSend').onclick=()=>stopRecording(true);
+// キーボード表示でチャット画面の高さを合わせる（iOS対策）
+if(window.visualViewport){
+  const applyChatH=()=>{document.documentElement.style.setProperty('--chat-h',window.visualViewport.height+'px');if(document.body.classList.contains('chat-open')){const box=$('chatBox');if(box)box.scrollTop=box.scrollHeight}};
+  window.visualViewport.addEventListener('resize',applyChatH);
+  applyChatH();
+}
 function onPartnerMessage(t){if(S.notif&&S.notif.msg){showNotif('パートナーからのメッセージ',t);if(!$('page-chat').classList.contains('active')){S.unreadChat=(S.unreadChat||0)+1;saveLocal();renderBadge()}}}
 
 // --- リアクション・返信・削除（長押しメニュー／ダブルタップ） ---
-function toggleHeart(id){
+function setReaction(id,emoji){
   const m=(S.messages||[]).find(x=>x.id===id);if(!m)return;
-  if(!m.reactions||typeof m.reactions!=='object')m.reactions={};
-  if(m.reactions[myChatId()])delete m.reactions[myChatId()];else m.reactions[myChatId()]='❤️';
+  if(!m.reactions||typeof m.reactions!=='object'||Array.isArray(m.reactions))m.reactions={};
+  if(m.reactions[myChatId()]===emoji)delete m.reactions[myChatId()];else m.reactions[myChatId()]=emoji;
   chatSig='';renderChat();saveAsync();
 }
+function toggleHeart(id){setReaction(id,'❤️')}
 function openMsgMenu(id){
   const m=(S.messages||[]).find(x=>x.id===id);if(!m)return;
   menuMsgId=id;
+  const menu=$('msgMenu');if(!menu)return;
   $('msgMenuDelete').classList.toggle('hidden',!isMineMsg(m));
-  $('msgMenu').classList.remove('hidden');
+  const mine=isMineMsg(m);
+  const myReact=(m.reactions&&typeof m.reactions==='object')?m.reactions[myChatId()]:'';
+  menu.querySelectorAll('#reactionBar button').forEach(b=>b.classList.toggle('active',b.dataset.react===myReact));
+  menu.classList.remove('hidden');
+  // 吹き出しの近くにリアクションバーと操作メニューを浮かせる（Instagram DM風）
+  let bubble=null;document.querySelectorAll('.bubble[data-mid]').forEach(b=>{if(b.dataset.mid===id)bubble=b});
+  const bar=$('reactionBar'),acts=menu.querySelector('.msg-actions');
+  if(bubble){bubble.classList.add('menu-target')}
+  const vw=window.innerWidth,vh=window.innerHeight;
+  const r=bubble?bubble.getBoundingClientRect():{left:vw/2-100,right:vw/2+100,top:vh/2-40,bottom:vh/2+40};
+  const barW=bar.offsetWidth||300,barH=bar.offsetHeight||54;
+  let bx=mine?r.right-barW:r.left;
+  bx=Math.max(8,Math.min(bx,vw-barW-8));
+  let by=r.top-barH-10;
+  if(by<8)by=r.bottom+10;
+  bar.style.left=bx+'px';bar.style.top=by+'px';
+  const actW=acts.offsetWidth||190,actH=acts.offsetHeight||100;
+  let ax=mine?r.right-actW:r.left;
+  ax=Math.max(8,Math.min(ax,vw-actW-8));
+  let ay=r.bottom+10;
+  if(ay+actH>vh-8)ay=Math.max(8,r.top-actH-10);
+  acts.style.left=ax+'px';acts.style.top=ay+'px';
 }
-function closeMsgMenu(){menuMsgId=null;$('msgMenu').classList.add('hidden')}
-$('msgMenuCancel').onclick=closeMsgMenu;
+function closeMsgMenu(){
+  menuMsgId=null;
+  const menu=$('msgMenu');if(menu)menu.classList.add('hidden');
+  document.querySelectorAll('.bubble.menu-target').forEach(b=>b.classList.remove('menu-target'));
+}
 $('msgMenu').addEventListener('click',e=>{if(e.target.id==='msgMenu')closeMsgMenu()});
 $('msgMenuReply').onclick=()=>{const m=(S.messages||[]).find(x=>x.id===menuMsgId);closeMsgMenu();if(m)setReply(m)};
-$('msgMenuHeart').onclick=()=>{const id=menuMsgId;closeMsgMenu();if(id)toggleHeart(id)};
 $('msgMenuDelete').onclick=()=>{const id=menuMsgId;closeMsgMenu();if(id)delMsg(id)};
+document.querySelectorAll('#reactionBar button').forEach(b=>{b.onclick=()=>{const id=menuMsgId;closeMsgMenu();if(id)setReaction(id,b.dataset.react)}});
 window.delMsg=id=>{
   const m=(S.messages||[]).find(x=>x.id===id);
+  if(playingAudio&&playingAudio.id===id){try{playingAudio.audio.pause()}catch(e){}playingAudio=null}
   S.messages=(S.messages||[]).filter(x=>x.id!==id);
   chatSig='';renderChat();save();
   if(m&&m.mediaId)deleteMedia(m.mediaId);
 };
 (function bindChatGestures(){
   const box=$('chatBox');if(!box)return;
-  let pressTimer=null,pressX=0,pressY=0,lastTap={id:null,t:0};
+  let pressTimer=null,pressX=0,pressY=0,lastTap={id:null,t:0},lastDoubleTapAt=0,imgClickTimer=null,menuOpenedAt=0;
+  box.addEventListener('contextmenu',e=>e.preventDefault());
   box.addEventListener('pointerdown',e=>{
     const b=e.target.closest('.bubble[data-mid]');if(!b)return;
     pressX=e.clientX;pressY=e.clientY;
     clearTimeout(pressTimer);
-    pressTimer=setTimeout(()=>{openMsgMenu(b.dataset.mid)},520);
+    pressTimer=setTimeout(()=>{menuOpenedAt=Date.now();openMsgMenu(b.dataset.mid)},520);
   });
   box.addEventListener('pointermove',e=>{
     if(Math.abs(e.clientX-pressX)>12||Math.abs(e.clientY-pressY)>12)clearTimeout(pressTimer);
@@ -875,7 +1075,7 @@ window.delMsg=id=>{
     clearTimeout(pressTimer);
     const b=e.target.closest('.bubble[data-mid]');if(!b)return;
     const now=Date.now();
-    if(lastTap.id===b.dataset.mid&&now-lastTap.t<320){toggleHeart(b.dataset.mid);lastTap={id:null,t:0}}
+    if(lastTap.id===b.dataset.mid&&now-lastTap.t<320){toggleHeart(b.dataset.mid);lastTap={id:null,t:0};lastDoubleTapAt=now;clearTimeout(imgClickTimer)}
     else lastTap={id:b.dataset.mid,t:now};
   });
   box.addEventListener('pointercancel',()=>clearTimeout(pressTimer));
@@ -883,12 +1083,21 @@ window.delMsg=id=>{
     const b=e.target.closest('.bubble[data-mid]');if(b)toggleHeart(b.dataset.mid);
   });
   box.addEventListener('click',e=>{
+    const ap=e.target.closest('[data-audio-play]');
+    if(ap){if(Date.now()-menuOpenedAt<400)return;toggleAudioPlay(ap.dataset.audioPlay);return}
     const img=e.target.closest('.chat-img');
-    if(img){$('mediaViewerImg').src=img.src;$('mediaViewer').classList.remove('hidden');return}
+    if(img){
+      if(Date.now()-menuOpenedAt<400)return; // 長押しメニューを開いた直後は拡大しない
+      if(Date.now()-lastDoubleTapAt<350)return; // ダブルタップ（❤️）のときは拡大しない
+      const src=img.src;
+      clearTimeout(imgClickTimer);
+      imgClickTimer=setTimeout(()=>{$('mediaViewerImg').src=src;$('mediaViewer').classList.remove('hidden')},260);
+      return;
+    }
     const rt=e.target.closest('[data-media-retry]');
     if(rt){const el=rt.closest('.media-box');if(el)fillMedia(el);return}
     const retry=e.target.closest('[data-retry]');
-    if(retry){const p=pendingUploads.get(retry.dataset.retry);if(p){pendingUploads.delete(retry.dataset.retry);handleChatFile(p.file)}return}
+    if(retry){const p=pendingUploads.get(retry.dataset.retry);if(p){pendingUploads.delete(retry.dataset.retry);if(p.voice)uploadVoice(p.voice.blob,p.voice.duration);else handleChatFile(p.file)}return}
     const drop=e.target.closest('[data-drop]');
     if(drop){pendingUploads.delete(drop.dataset.drop);chatSig='';renderChat();return}
   });

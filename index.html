@@ -60,29 +60,40 @@
 </section>
 <!-- CHAT -->
 <section class="page" id="page-chat">
-<div class="chat-wrap">
-<div class="chat-head">
-<div class="chat-peer"><span class="avatar" id="chatAvatar">🍡</span><div><div id="chatPeerName">パートナー</div><div class="muted" id="chatPeerState"></div></div></div>
-<button class="small secondary" id="viewToggle">あなた表示</button>
+<div class="dm">
+<div class="dm-head">
+<button id="chatBack" class="dm-back" aria-label="戻る"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<span class="dm-avatar" id="chatAvatar"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#ffd6e7"/><ellipse cx="50" cy="58" rx="32" ry="28" fill="#ffb7d1"/><ellipse cx="39" cy="56" rx="3.2" ry="4.5" fill="#3a2c36"/><ellipse cx="61" cy="56" rx="3.2" ry="4.5" fill="#3a2c36"/><path d="M45 63 Q50 68 55 63" fill="none" stroke="#3a2c36" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="31" cy="63" rx="5" ry="2.6" fill="#ff8fb5" opacity=".8"/><ellipse cx="69" cy="63" rx="5" ry="2.6" fill="#ff8fb5" opacity=".8"/><path d="M64 26 L76 19 L75 31 Z" fill="#ff5c8c"/><path d="M64 26 L55 18 L56 30 Z" fill="#ff5c8c"/><circle cx="64" cy="26" r="3.4" fill="#e5487c"/></svg></span>
+<div class="dm-peer"><div id="chatPeerName">パートナー</div><div class="dm-peer-sub" id="chatPeerState">Eternity</div></div>
+<div class="dm-head-actions">
+<button id="callBtn" class="dm-circle" aria-label="通話"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3h3l1.5 4.5-2 1.5a12 12 0 0 0 5.9 5.9l1.5-2L21 14.4v3A2.6 2.6 0 0 1 18.4 20 15.9 15.9 0 0 1 4 5.6 2.6 2.6 0 0 1 6.6 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
+<button id="videoBtn" class="dm-circle" aria-label="ビデオ通話"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15 10.5 L21 7.5 V16.5 L15 13.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
 </div>
-<div class="chat" id="chatBox"></div>
-<div class="typing-row hidden" id="typingRow"><span class="avatar sm">🍡</span><span class="typing-bubble"><i></i><i></i><i></i></span></div>
+</div>
+<div class="dm-msgs" id="chatBox"></div>
+<div class="typing-row hidden" id="typingRow"><span class="msg-avatar"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#ffd6e7"/><ellipse cx="50" cy="58" rx="32" ry="28" fill="#ffb7d1"/><ellipse cx="39" cy="56" rx="3.2" ry="4.5" fill="#3a2c36"/><ellipse cx="61" cy="56" rx="3.2" ry="4.5" fill="#3a2c36"/><path d="M45 63 Q50 68 55 63" fill="none" stroke="#3a2c36" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="31" cy="63" rx="5" ry="2.6" fill="#ff8fb5" opacity=".8"/><ellipse cx="69" cy="63" rx="5" ry="2.6" fill="#ff8fb5" opacity=".8"/><path d="M64 26 L76 19 L75 31 Z" fill="#ff5c8c"/><path d="M64 26 L55 18 L56 30 Z" fill="#ff5c8c"/><circle cx="64" cy="26" r="3.4" fill="#e5487c"/></svg></span><span class="typing-bubble"><i></i><i></i><i></i></span></div>
 <div class="reply-bar hidden" id="replyBar"><div class="reply-text"><span class="reply-label">返信</span><span id="replySnippet"></span></div><button id="replyCancel" aria-label="返信をキャンセル">×</button></div>
-<div class="chat-inputbar">
-<button id="attachBtn" class="icon-btn" aria-label="写真・動画を送る">＋</button>
-<textarea id="chatInput" rows="1" placeholder="メッセージ..."></textarea>
-<button id="sendChat" class="send-btn" aria-label="送信" disabled>➤</button>
+<div class="dm-record hidden" id="recordBar"><span class="rec-dot"></span><span class="rec-label">録音中</span><span class="rec-time" id="recTime">0:00</span><button id="recCancel" class="rec-cancel">キャンセル</button><button id="recSend" class="rec-send">送信</button></div>
+<div class="dm-inputbar" id="chatInputBar">
+<button id="cameraBtn" class="dm-camera" aria-label="カメラで撮る"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h2.6L8.8 5.5h6.4L17.4 8H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" fill="#fff"/><circle cx="12" cy="13.5" r="3.2" fill="#7c3aed"/></svg></button>
+<textarea id="chatInput" rows="1" placeholder="メッセージを入力..."></textarea>
+<div class="dm-input-actions" id="inputActions">
+<button id="micBtn" aria-label="ボイスメッセージ"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+<button id="imageBtn" aria-label="写真を送る"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="1.6" fill="currentColor"/><path d="M4.5 17 L9.5 12 L13 15 L16 12.5 L19.5 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
+<button id="attachBtn" aria-label="写真・動画を送る"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8.5 V15.5 M8.5 12 H15.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+</div>
+<button id="sendChat" class="dm-send hidden" aria-label="送信">送信</button>
 </div>
 <input type="file" id="chatFile" accept="image/*,video/*" class="hidden">
-<p class="muted chat-hint">ダブルタップで❤️、長押しで返信・削除ができます。写真と動画（10MBまで）も送れます。</p>
 </div>
 <div id="mediaViewer" class="media-viewer hidden"><button id="mediaViewerClose" aria-label="閉じる">×</button><img id="mediaViewerImg" alt="写真"></div>
-<div id="msgMenu" class="msg-menu hidden"><div class="msg-menu-inner">
-<button id="msgMenuReply">↩️ 返信</button>
-<button id="msgMenuHeart">❤️ リアクション</button>
-<button id="msgMenuDelete" class="danger">🗑️ 削除</button>
-<button id="msgMenuCancel" class="secondary">キャンセル</button>
-</div></div>
+<div id="msgMenu" class="msg-menu hidden">
+<div class="reaction-bar" id="reactionBar"><button data-react="❤️">❤️</button><button data-react="😂">😂</button><button data-react="😮">😮</button><button data-react="😢">😢</button><button data-react="😡">😡</button><button data-react="👍">👍</button></div>
+<div class="msg-actions">
+<button id="msgMenuReply">返信</button>
+<button id="msgMenuDelete" class="danger">削除</button>
+</div>
+</div>
 </section>
 <!-- RECORDS -->
 <section class="page" id="page-records">
