@@ -71,3 +71,45 @@ button:disabled{opacity:.55}
 .notif-row input{width:auto;flex:none;margin:0}
 .toast{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%) translateY(-80px);background:#4a2c35;color:#fff;padding:10px 16px;border-radius:999px;font-size:16px;z-index:100;transition:transform .25s;max-width:90%;text-align:center;pointer-events:none}
 .toast.show{transform:translateX(-50%) translateY(0)}
+/* Records hub menu */
+.rec-menu-btn{display:block;width:100%;text-align:left;background:#fff;color:#4a2c35;border:1.5px solid #ffd6de;border-radius:14px;padding:14px 16px;margin:6px 0;font-size:16px;min-height:52px}
+.rec-menu-btn.active{background:#ff5d8f;color:#fff;border-color:#ff5d8f}
+.rec-sec{display:none}.rec-sec.active{display:block}
+/* Home wallet summary (tap to games) */
+.wallet-summary{cursor:pointer}
+/* Games hub */
+.game-select{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.game-card{background:#fff;color:#4a2c35;border:2px solid #ffd6de;border-radius:16px;padding:14px 8px;margin:0;display:flex;flex-direction:column;align-items:center;gap:4px;min-height:104px}
+.game-card.active{border-color:#ff5d8f;background:#fff0f3}
+.game-emoji{font-size:34px;line-height:1.1}
+.game-name{font-size:16px;font-weight:800}
+.game-best{font-size:12px;color:#8a6d75;font-weight:700}
+.game-area{display:none}.game-area.active{display:block}
+/* Tap game */
+.tap-wrap{position:relative;display:inline-block;margin-top:8px}
+.tap-btn{transition:transform .06s}
+.tap-btn.pop{transform:scale(.88)}
+.tap-btn.golden{background:linear-gradient(180deg,#fff3b0,#ffd166);border-color:#e8a317;box-shadow:0 0 18px rgba(255,209,102,.9)}
+.tap-wrap.shake{animation:tapshake .25s}
+@keyframes tapshake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.float-num{position:absolute;left:50%;top:8px;transform:translateX(-50%);font-size:22px;font-weight:800;color:#ff5d8f;pointer-events:none;animation:floatup .7s ease-out forwards;z-index:5}
+.float-num.gold{color:#e8a317;font-size:26px}
+@keyframes floatup{0%{opacity:1;transform:translateX(-50%) translateY(0)}100%{opacity:0;transform:translateX(-50%) translateY(-56px)}}
+/* Quiz */
+.quiz-timer{margin:8px 0}
+.quiz-timer div{transition:width .1s linear}
+/* Memory game */
+.mem-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.mem-card{position:relative;height:72px;margin:0;padding:0;background:none;border:none;perspective:400px}
+.mem-inner{position:absolute;inset:0;transition:transform .35s;transform-style:preserve-3d}
+.mem-card.flipped .mem-inner{transform:rotateY(180deg)}
+.mem-face{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;border-radius:12px;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.mem-back{background:linear-gradient(135deg,#ff8fab,#ffb3c6);color:#fff;border:2px solid #ff8fab}
+.mem-front{background:#fff;border:2px solid #ffd6de;transform:rotateY(180deg)}
+.mem-card.matched .mem-front{background:#fff0f3;border-color:#ff5d8f}
+.mem-card.matched{animation:memmatch .4s}
+@keyframes memmatch{0%{transform:scale(1)}50%{transform:scale(1.12)}100%{transform:scale(1)}}
+/* Confetti */
+#confettiLayer{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:90}
+.confetti-piece{position:absolute;top:-12px;width:9px;height:14px;border-radius:2px;animation:confettifall 1.5s ease-in forwards}
+@keyframes confettifall{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(105vh) rotate(560deg);opacity:.7}}

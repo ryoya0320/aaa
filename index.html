@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="style.css"></head>
 <body>
 <div id="toast" class="toast" role="status"></div>
+<div id="confettiLayer" aria-hidden="true"></div>
 <header><h1><svg class="logo-mark" viewBox="0 0 100 40" aria-hidden="true"><text x="50" y="32" font-size="34" font-weight="bold" fill="#fff" text-anchor="middle">&#8734;</text></svg> Eternity</h1><p>ふたりだけの、あったかい記録</p>
 <div class="muted" style="color:#fff" id="linkStatusTop">まだ連携していません</div>
 <div class="muted" style="color:#fff" id="syncStatus">同期：オフライン（この端末だけに保存）</div></header>
@@ -22,111 +23,162 @@
 <div class="big" id="daysTogether">—日目</div><div class="muted">付き合ってから</div>
 <div style="margin-top:10px">次の記念日まで <b id="nextAnni">—</b></div>
 <div>次の誕生日まで <b id="nextBirth">—</b></div></div>
-
+<div class="card"><h2>❓ 今日のふたりタイム質問</h2>
+<p id="homeQLock" class="muted"></p><p id="homeQText"></p>
+<input id="homeQAnswer" placeholder="あなたの回答"><button id="homeQSave">回答を保存する</button>
+<button class="small secondary" id="homeQGo">もっとタブで見る</button></div>
 <div class="card pet-room" id="petRoom"><h2>もちたまのおへや</h2>
 <div class="pet-stage"><div class="pet" id="petFace" aria-label="ペットのもちたま"><svg viewBox="0 0 120 100"><ellipse cx="60" cy="58" rx="42" ry="36" fill="#fff8e7" stroke="#f2c9a0" stroke-width="3"/><circle cx="44" cy="52" r="5" fill="#4a2c35"/><circle cx="76" cy="52" r="5" fill="#4a2c35"/><circle cx="34" cy="64" r="6" fill="#ffb3c6" opacity="0.8"/><circle cx="86" cy="64" r="6" fill="#ffb3c6" opacity="0.8"/><path id="petMouth" d="M52 66 Q60 73 68 66" stroke="#4a2c35" stroke-width="3" fill="none" stroke-linecap="round"/><g id="petSparkles" style="display:none"><path d="M100 18 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z" fill="#ffd166"/><path d="M18 22 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#ffd166"/></g></svg></div>
 <div><div class="pet-name">もちたま</div><div id="petStage">たまご</div><div class="muted">成長ポイント <b id="petXp">0</b> ／ 小石 <b id="petPebbles">0</b> 個</div></div></div>
+<div class="meter" style="margin-top:10px"><div id="petXpBar" style="width:0%"></div></div>
+<p class="muted" id="petXpNext"></p>
 <div class="room-decor" id="roomDecor"></div>
-<p class="muted">質問に答えたり、日記を書くと成長するよ。小石をためておへやをかざろう。</p>
-<div class="shop" id="petShop"></div></div>
-<div class="card"><h2>今月の気分トラッカー</h2><div id="moodChart"></div><p class="muted">今月の気分チェックインの回数だよ。</p></div>
-<div class="card"><h2>💰 ふたりのおさいふ</h2>
-<p class="muted">アプリ内のコインです。ほんとうのお金ではありません。ふたりでためる、共有のおさいふだよ。</p>
-<div class="big" id="walletCoins">0 コイン</div>
-<div class="center muted">今日ためたコイン <b id="walletToday">0</b> / 200 コイン</div>
-<div style="margin-top:10px"><span id="goalNameText">デート基金</span>まで あと <b id="goalRemain">1000</b> コイン</div>
-<div class="meter"><div id="goalBar" style="width:0%"></div></div>
-<div class="row"><div><label>貯金の目標の名前</label><input id="goalNameInput" placeholder="デート基金"></div><div><label>目標の金額（コイン）</label><input id="goalAmountInput" type="number" min="100" step="100" placeholder="1000"></div></div>
-<button id="saveGoal">目標を保存する</button><p id="goalMsg" class="muted"></p></div>
-<div class="card"><h2>🎮 ミニゲームでコインをためよう</h2>
-<p class="muted">1日200コインまでためられるよ。今日あと <b id="capRemain">200</b> コイン。</p>
-<h3>🍡 もちタップ（15秒）</h3>
-<p class="muted">もちをたくさんタップしよう。1タップ＝1コイン。</p>
-<div class="center"><div class="big" id="tapScore">0</div><div class="muted">残り <b id="tapTime">15</b> 秒</div>
-<button id="tapStart">スタート</button><br>
-<button id="tapBtn" class="tap-btn" disabled>🍡</button>
-<p id="tapResult" class="muted"></p><button id="tapClaim" class="hidden">コインを受け取る</button></div>
-<h3>🧺 もちキャッチ（30秒）</h3>
-<p class="muted">落ちてくるもちをキャッチ！ もち＝+3、石＝-5。カゴを指で動かしてね（← →キーでも動くよ）。</p>
-<canvas id="catchCanvas" width="300" height="320"></canvas>
-<div class="center"><div>スコア <b id="catchScore">0</b> ／ 残り <b id="catchTime">30</b> 秒</div>
-<button id="catchStart">スタート</button>
-<p id="catchResult" class="muted"></p><button id="catchClaim" class="hidden">コインを受け取る</button></div>
-<h3>❓ ふたりクイズ（10問）</h3>
-<p class="muted">1問正解＝10コイン。ぜんぶで100コイン。</p>
-<div id="quizArea"><p id="quizQ"></p><div id="quizChoices"></div><p id="quizFeedback" class="muted"></p>
-<button id="quizStart">クイズを始める</button>
-<p id="quizResult" class="muted"></p><button id="quizClaim" class="hidden">コインを受け取る</button></div>
-</div>
+<button class="secondary" id="petToShop">おへやをかざる</button></div>
+<div class="card wallet-summary" id="homeWalletCard"><h2>💰 ふたりのおさいふ</h2>
+<div class="big" id="homeWalletCoins">0 コイン</div>
+<div id="homeGoalText"></div>
+<div class="meter"><div id="homeGoalBar" style="width:0%"></div></div>
+<p class="muted">タップでゲームタブへ。ゲームでコインをためよう。</p></div>
 <div class="card"><h2>😊 今日の気分チェックイン</h2>
 <div class="row"><div><label>あなたの気分</label><select id="moodMe"><option>😊 最高</option><option>🙂 いい感じ</option><option>😐 ふつう</option><option>😢 ちょっと疲れた</option><option>😡 イライラ</option></select></div>
 <div><label>パートナーの気分</label><select id="moodPartner"><option>😊 最高</option><option>🙂 いい感じ</option><option>😐 ふつう</option><option>😢 ちょっと疲れた</option><option>😡 イライラ</option></select></div></div>
 <button id="saveMood">気分を保存する</button><p id="moodSaved" class="muted"></p></div>
-<div class="card"><h2>📣 今日のふたりへの一言</h2><input id="dailyWord" placeholder="例：今日もありがとう、大好きだよ">
-<button id="saveWord">一言を保存する</button><p id="wordSaved" class="muted"></p>
-<p class="muted">表示切替：<button class="small secondary" id="viewToggle">あなた表示</button>（同じ端末でふたり分を確認できます）</p></div>
-<div class="card"><h2>📅 今日の予定</h2><div id="todayEvents">予定はありません</div></div>
 </section>
 <!-- CHAT -->
 <section class="page" id="page-chat">
-<div class="card"><h2>💬 ふたりだけのトーク</h2><div class="chat" id="chatBox"></div>
+<div class="card"><h2>💬 ふたりだけのトーク</h2>
+<p class="muted">表示切替：<button class="small secondary" id="viewToggle">あなた表示</button>（同じ端末でふたり分を確認できます）</p>
+<div class="chat" id="chatBox"></div>
 <div class="stamps" id="stamps"></div>
 <div class="row"><input id="chatInput" placeholder="メッセージを入力"><button id="sendChat">送信</button></div>
 <p class="muted">送信したメッセージは「既読」になります。長押しではなく、メッセージ横の「削除」で消せます。</p></div>
 </section>
-<!-- CALENDAR -->
-<section class="page" id="page-cal">
+<!-- RECORDS -->
+<section class="page" id="page-records">
+<div class="card"><h2>📚 きろく</h2>
+<button class="rec-menu-btn active" data-rec="cal">📅 カレンダー</button>
+<button class="rec-menu-btn" data-rec="diary">📖 日記</button>
+<button class="rec-menu-btn" data-rec="album">📷 アルバム</button>
+<button class="rec-menu-btn" data-rec="todo">✅ TODO・やりたいこと</button>
+<button class="rec-menu-btn" data-rec="letter">💌 ラブレター</button>
+<button class="rec-menu-btn" data-rec="anni">🎉 記念日</button>
+<button class="rec-menu-btn" data-rec="idea">🚗 デートアイデア</button>
+<button class="rec-menu-btn" data-rec="mood">😊 気分トラッカー</button></div>
+<div class="rec-sec active" id="rec-cal">
+<div class="card"><h2>📅 今日の予定</h2><div id="todayEvents">予定はありません</div></div>
 <div class="card"><h2>📅 共有カレンダー</h2><div class="row"><button class="secondary" id="prevMonth">← 前月</button><b id="calTitle" class="center"></b><button class="secondary" id="nextMonth">翌月 →</button></div>
 <div class="cal" id="calGrid"></div>
 <input type="date" id="evDate"><input id="evTitle" placeholder="予定のタイトル（例：デート）">
 <select id="evKind"><option>デート</option><option>記念日</option><option>誕生日</option><option>その他</option></select>
 <button id="addEvent">予定を追加する</button><div id="eventList"></div></div>
-</section>
-<!-- DIARY -->
-<section class="page" id="page-diary">
+</div>
+<div class="rec-sec" id="rec-diary">
 <div class="card"><h2>📖 ふたりの日記</h2><input type="date" id="diaryDate"><input id="diaryTitle" placeholder="タイトル">
 <select id="diaryMood"><option>😊 楽しかった</option><option>🙂 うれしかった</option><option>😢 悲しかった</option><option>😡 けんかした</option><option>💤 のんびり</option></select>
 <textarea id="diaryBody" placeholder="今日の思い出を書こう"></textarea>
 <button id="saveDiary">日記を保存する</button>
 <input id="diarySearch" placeholder="日記を検索（タイトル・本文）"><div id="diaryList"></div></div>
-</section>
-<!-- ALBUM -->
-<section class="page" id="page-album">
+</div>
+<div class="rec-sec" id="rec-album">
 <div class="card"><h2>📷 アルバム</h2><p class="muted">写真はこの端末の中だけに保存されます（localStorage）。たくさん入れると重くなるので、10枚くらいまでにしてね。</p>
 <input type="file" id="photoInput" accept="image/*"><input id="photoComment" placeholder="写真のコメント">
 <button id="addPhoto">写真を追加する</button><div class="albumgrid" id="albumGrid"></div></div>
-</section>
-<!-- MORE -->
-<section class="page" id="page-more">
+</div>
+<div class="rec-sec" id="rec-todo">
 <div class="card"><h2>✅ TODO・買い物リスト</h2><input id="todoText" placeholder="やること・買うもの">
 <select id="todoWho"><option>あなた</option><option>パートナー</option><option>ふたり</option></select>
 <button id="addTodo">追加する</button><div id="todoList"></div></div>
 <div class="card"><h2>🌈 やりたいことリスト</h2><input id="bucketText" placeholder="例：海に行きたい、ケーキを作りたい">
 <button id="addBucket">追加する</button><div id="bucketList"></div></div>
+</div>
+<div class="rec-sec" id="rec-letter">
+<div class="card"><h2>💌 ラブレター</h2><textarea id="letterBody" placeholder="手紙を書こう"></textarea>
+<label>開封日（この日まで相手は読めません）</label><input type="date" id="letterDate">
+<button id="saveLetter">手紙を保存する</button><div id="letterList"></div></div>
+</div>
+<div class="rec-sec" id="rec-anni">
+<div class="card"><h2>🎉 記念日管理</h2><input id="anniName" placeholder="記念日の名前（例：付き合った日）"><input type="date" id="anniDate">
+<button id="addAnni">記念日を追加する</button><div id="anniList"></div></div>
+</div>
+<div class="rec-sec" id="rec-idea">
+<div class="card"><h2>🚗 デートプラン・アイデア</h2><div id="ideaCats"></div><div id="ideaList"></div></div>
+</div>
+<div class="rec-sec" id="rec-mood">
+<div class="card"><h2>今月の気分トラッカー</h2><div id="moodChart"></div><p class="muted">今月の気分チェックインの回数だよ。</p></div>
+</div>
+</section>
+<!-- GAMES -->
+<section class="page" id="page-games">
+<div class="card"><h2>💰 ふたりのおさいふ</h2>
+<p class="muted">アプリ内のコインです。ほんとうのお金ではありません。ふたりでためる、共有のおさいふだよ。</p>
+<div class="big" id="walletCoins">0 コイン</div>
+<div class="center muted">今日ためたコイン <b id="walletToday">0</b> / 200 コイン（あと <b id="capRemain">200</b> コイン）</div>
+<div style="margin-top:10px"><span id="goalNameText">デート基金</span>まで あと <b id="goalRemain">1000</b> コイン</div>
+<div class="meter"><div id="goalBar" style="width:0%"></div></div>
+<div class="row"><div><label>貯金の目標の名前</label><input id="goalNameInput" placeholder="デート基金"></div><div><label>目標の金額（コイン）</label><input id="goalAmountInput" type="number" min="100" step="100" placeholder="1000"></div></div>
+<button id="saveGoal">目標を保存する</button><p id="goalMsg" class="muted"></p></div>
+<div class="card"><h2>🎮 ミニゲーム</h2>
+<p class="muted">ゲームでコインをためよう。1日200コインまでだよ。</p>
+<button class="small secondary" id="soundToggle">🔊 サウンド：オン</button>
+<div class="game-select">
+<button class="game-card active" data-game="tap"><span class="game-emoji">🍡</span><span class="game-name">もちタップ</span><span class="game-best" id="bestTap">ベスト：0</span></button>
+<button class="game-card" data-game="catch"><span class="game-emoji">🧺</span><span class="game-name">もちキャッチ</span><span class="game-best" id="bestCatch">ベスト：0</span></button>
+<button class="game-card" data-game="quiz"><span class="game-emoji">❓</span><span class="game-name">ふたりクイズ</span><span class="game-best" id="bestQuiz">ベスト：0コイン</span></button>
+<button class="game-card" data-game="memory"><span class="game-emoji">🃏</span><span class="game-name">もちメモリー</span><span class="game-best" id="bestMemory">ベスト：0コイン</span></button>
+</div>
+<div class="game-area active" id="game-tap">
+<h3>🍡 もちタップ（15秒）</h3>
+<p class="muted">速く連打するとコンボで2倍・3倍！ 金色のもちは+5だよ。</p>
+<div class="center"><div class="big" id="tapScore">0</div><div class="muted">残り <b id="tapTime">15</b> 秒 ／ コンボ <b id="tapCombo">×1</b></div>
+<button id="tapStart">スタート</button><br>
+<div class="tap-wrap" id="tapWrap"><button id="tapBtn" class="tap-btn" disabled>🍡</button></div>
+<p id="tapResult" class="muted"></p><button id="tapClaim" class="hidden">コインを受け取る</button></div>
+</div>
+<div class="game-area" id="game-catch">
+<h3>🧺 もちキャッチ（30秒）</h3>
+<p class="muted">落ちてくるもちをキャッチ！ もち＝+3、金色＝+10、石＝-5。5回連続キャッチで+5ボーナス。だんだん速くなるよ。</p>
+<canvas id="catchCanvas" width="300" height="320"></canvas>
+<div class="center"><div>スコア <b id="catchScore">0</b> ／ 残り <b id="catchTime">30</b> 秒 ／ 連続 <b id="catchCombo">0</b></div>
+<button id="catchStart">スタート</button>
+<p id="catchResult" class="muted"></p><button id="catchClaim" class="hidden">コインを受け取る</button></div>
+</div>
+<div class="game-area" id="game-quiz">
+<h3>❓ ふたりクイズ（10問）</h3>
+<p class="muted">1問10秒以内に答えてね。正解＝10コイン、3連続正解から+5ボーナス。</p>
+<div id="quizArea"><p id="quizQ"></p>
+<div class="meter quiz-timer"><div id="quizTimerBar" style="width:100%"></div></div>
+<div class="center muted">残り <b id="quizTimerText">10</b> 秒 ／ 連続正解 <b id="quizStreak">0</b></div>
+<div id="quizChoices"></div><p id="quizFeedback" class="muted"></p>
+<button id="quizStart">クイズを始める</button>
+<p id="quizResult" class="muted"></p><button id="quizClaim" class="hidden">コインを受け取る</button></div>
+</div>
+<div class="game-area" id="game-memory">
+<h3>🃏 もちメモリー</h3>
+<p class="muted">同じ絵のカードを2枚めくってそろえよう。少ない手数ほどコインが多いよ。</p>
+<div class="center"><div>手数 <b id="memMoves">0</b> ／ そろった <b id="memMatched">0</b>/6</div>
+<button id="memStart">スタート</button></div>
+<div class="mem-grid" id="memGrid"></div>
+<p id="memResult" class="muted center"></p><div class="center"><button id="memClaim" class="hidden">コインを受け取る</button></div>
+</div>
+</div>
+<div class="card"><h2>🛍️ おへやデコのお店</h2>
+<p class="muted">コインか小石で、もちたまのおへやをかざれるよ（コインが足りればコイン優先）。</p>
+<div class="shop" id="petShop"></div></div>
+</section>
+<!-- MORE -->
+<section class="page" id="page-more">
 <div class="card"><h2>❓ ふたりの質問</h2>
 <p class="muted">ふたりタイム <input type="time" id="futariTime" value="21:00" style="width:auto;display:inline-block"> になったら、今日の質問が開くよ。時間になったら通知でお知らせするよ。</p>
 <p id="qLock" class="muted"></p><p id="qText"></p><button class="secondary" id="nextQ">別の質問にする</button>
 <input id="qAnswer" placeholder="あなたの回答"><button id="saveQ">回答を保存する</button><div id="qHistory"></div></div>
-<div class="card"><h2>💌 ラブレター</h2><textarea id="letterBody" placeholder="手紙を書こう"></textarea>
-<label>開封日（この日まで相手は読めません）</label><input type="date" id="letterDate">
-<button id="saveLetter">手紙を保存する</button><div id="letterList"></div></div>
-<div class="card"><h2>🎉 記念日管理</h2><input id="anniName" placeholder="記念日の名前（例：付き合った日）"><input type="date" id="anniDate">
-<button id="addAnni">記念日を追加する</button><div id="anniList"></div></div>
-<div class="card"><h2>🚗 デートプラン・アイデア</h2><div id="ideaCats"></div><div id="ideaList"></div></div>
+<div class="card"><h2>📣 今日のふたりへの一言</h2><input id="dailyWord" placeholder="例：今日もありがとう、大好きだよ">
+<button id="saveWord">一言を保存する</button><p id="wordSaved" class="muted"></p></div>
 <div class="card"><h2>✏️ プロフィール編集</h2>
 <div class="row"><div><label>あなたの名前</label><input id="pfMyName" placeholder="あなた"></div><div><label>パートナーの名前</label><input id="pfPartnerName" placeholder="パートナー"></div></div>
 <div class="row"><div><label>付き合った日</label><input type="date" id="pfAnniv"></div><div><label>あなたの誕生日</label><input type="date" id="pfMyBirth"></div></div>
 <label>パートナーの誕生日</label><input type="date" id="pfPartnerBirth">
 <label>今日のふたりへの一言</label><input id="pfWord" placeholder="例：今日もありがとう、大好きだよ">
 <button id="saveProfileSettings">プロフィールを保存する</button><p id="pfMsg" class="muted"></p></div>
-<div class="card"><h2>👤 アカウント（ログイン）</h2>
-<p id="authStatus" class="muted">ログインしていません</p>
-<input id="authEmail" type="email" placeholder="メールアドレス" autocomplete="email">
-<input id="authPass" type="password" placeholder="パスワード（6文字以上）" autocomplete="current-password">
-<div class="row"><button id="authLogin">ログイン</button><button class="secondary" id="authSignup">新規登録</button></div>
-<button class="secondary" id="authGoogle">Googleでログイン</button>
-<button class="small danger hidden" id="authLogout">ログアウト</button>
-<p class="muted">同期を使うにはログインが必要です。ログインしなくても、この端末だけで今まで通り使えます。</p></div>
 <div class="card"><h2>🔗 ふたりの連携</h2>
 <p class="muted">連携はとっても簡単です。どちらか一方が「招待リンクを作る」を押して、もう一方にリンクを送るだけ。リンクを開くだけで連携できます。</p>
 <h3>招待する方（つくる側）</h3>
@@ -142,15 +194,19 @@
 <p id="linkMsg" class="muted"></p>
 <button class="small danger" id="unlink">連携を解除する</button>
 <p class="muted">※連携すると、Firebase（Google）を使って2台のスマホで同期します。つくる側は何も入力しません。参加する側だけがコードを1回入れます。</p></div>
+<div class="card"><h2>👤 アカウント（ログイン）</h2>
+<p id="authStatus" class="muted">ログインしていません</p>
+<input id="authEmail" type="email" placeholder="メールアドレス" autocomplete="email">
+<input id="authPass" type="password" placeholder="パスワード（6文字以上）" autocomplete="current-password">
+<div class="row"><button id="authLogin">ログイン</button><button class="secondary" id="authSignup">新規登録</button></div>
+<button class="secondary" id="authGoogle">Googleでログイン</button>
+<button class="small danger hidden" id="authLogout">ログアウト</button>
+<p class="muted">同期を使うにはログインが必要です。ログインしなくても、この端末だけで今まで通り使えます。</p></div>
 <div class="card"><h2>🔄 同期</h2>
 <p id="syncStatusCard">同期：オフライン（この端末だけに保存）</p>
 <p class="muted">ふたりの共有ルームは、つくる側が作った1つの招待コードです。参加する側は招待リンクを開くか、コードを1回入れるだけ。ログインして連携すると、チャットやカレンダーなどの変更が数秒で相手にも届きます。写真（アルバム）は大きすぎて同期できないので、この端末だけに残ります。同期がうまくいかないときも、この端末では今まで通り使えます。</p>
 <p class="muted">✓ 同期はFirebaseで動いています。ルールは期限なしで、カップルコード（couples）のデータだけ読み書きできます。コードを知っている人だけがその部屋に入れます。</p>
 <button id="syncNow">今すぐ同期する</button></div>
-<div class="card"><h2>💾 データの共有・バックアップ</h2>
-<button id="exportData">共有データを書き出し（コピー）</button><button class="secondary" id="downloadData">ダウンロード</button>
-<textarea id="importText" placeholder="相手からもらった共有データをここに貼る"></textarea>
-<button id="importData">読み込んで共有する</button><p id="ioMsg" class="muted"></p></div>
 <div class="card"><h2>🔔 通知</h2>
 <p class="muted">プッシュ通知を有効にすると、アプリを閉じていてもパートナーからのメッセージが届くよ。iPhoneでは、ホーム画面に追加して開いた場合のみ通知が届きます（iOS 16.4以降）。下のローカル通知はこの端末だけのお知らせだよ。</p>
 <button id="pushEnable">プッシュ通知を有効にする</button><span id="pushStatus" class="muted">プッシュ通知：確認中…</span>
@@ -159,16 +215,19 @@
 <div class="notif-row"><label><input type="checkbox" id="notifDaily" checked> ふたりタイムの質問（毎日）</label></div>
 <div class="notif-row"><label><input type="checkbox" id="notifAnni" checked> 記念日・誕生日の前日と当日</label></div>
 <h3>通知センター</h3><div id="notifCenter"></div></div>
-<div class="card"><h2>⚙️ その他</h2><button id="sampleData">サンプルで試す</button><button class="danger" id="resetData">データをリセット</button>
+<div class="card"><h2>💾 データ管理</h2>
+<button id="exportData">共有データを書き出し（コピー）</button><button class="secondary" id="downloadData">ダウンロード</button>
+<textarea id="importText" placeholder="相手からもらった共有データをここに貼る"></textarea>
+<button id="importData">読み込んで共有する</button><p id="ioMsg" class="muted"></p>
+<button id="sampleData">サンプルで試す</button><button class="danger" id="resetData">データをリセット</button>
 <p class="muted">このアプリはオリジナルのカップルアプリです。Between / COUPPLYなどの他社アプリとは関係ありません。</p></div>
 </section>
 </main>
 <nav class="bottomnav" aria-label="タブバー">
 <button data-page="home" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 L12 3 L21 11 V21 H14 V15 H10 V21 H3 Z"/><path d="M12 8.2 C11 7 9.4 7.4 9.4 8.8 C9.4 10 12 11.6 12 11.6 C12 11.6 14.6 10 14.6 8.8 C14.6 7.4 13 7 12 8.2 Z"/></svg><span class="tab-label">ホーム</span></button>
-<button data-page="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5 H20 V15 H9 L4 19 Z"/><path d="M12 8 C11.2 7.2 10 7.4 10 8.4 C10 9.3 12 10.4 12 10.4 C12 10.4 14 9.3 14 8.4 C14 7.4 12.8 7.2 12 8 Z"/></svg><span class="tab-label">トーク</span><span class="badge hidden" id="chatBadge">0</span></button>
-<button data-page="cal"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10 H21 M8 3 V7 M16 3 V7"/></svg><span class="tab-label">カレンダー</span></button>
-<button data-page="diary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 H18 V21 H6 Z"/><path d="M9 7 H15 M9 11 H15 M9 15 H13"/></svg><span class="tab-label">日記</span></button>
-<button data-page="album"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M3 16 L8 11 L12 15 L15 12 L21 18"/></svg><span class="tab-label">アルバム</span></button>
+<button data-page="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5 H20 V15 H9 L4 19 Z"/><path d="M12 8 C11.2 7.2 10 7.4 10 8.4 C10 9.3 12 10.4 12 10.4 C12 10.4 14 9.3 14 8.4 C14 7.4 12.8 7.2 12 8 Z"/></svg><span class="tab-label">チャット</span><span class="badge hidden" id="chatBadge">0</span></button>
+<button data-page="records"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3 H18 V21 H6 Z"/><path d="M9 7 H15 M9 11 H15 M9 15 H13"/></svg><span class="tab-label">きろく</span></button>
+<button data-page="games"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10.5 V15.5 M4.5 13 H9.5"/><circle cx="15.5" cy="11.5" r="0.8"/><circle cx="18" cy="14" r="0.8"/></svg><span class="tab-label">ゲーム</span></button>
 <button data-page="more"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span class="tab-label">もっと</span></button>
 </nav>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>

@@ -8,7 +8,7 @@ function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){
 function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll();scheduleSync()}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function saveAsync(){const run=()=>{saveLocal();scheduleSync()};if(window.requestIdleCallback){try{requestIdleCallback(run,{timeout:500});return}catch(e){}}setTimeout(run,0)}
-let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',roomId:'',uid:'',love:20,moodMe:'',moodPartner:'',word:'',view:'あなた',messages:[],events:[],diary:[],album:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},wallet:{coins:0,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:''},moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
+let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',roomId:'',uid:'',love:20,moodMe:'',moodPartner:'',word:'',view:'あなた',messages:[],events:[],diary:[],album:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},wallet:{coins:0,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:''},bestScores:{tap:0,catch:0,quiz:0,memory:0},soundOn:true,moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
 // Migration for data saved by earlier versions
 if(!S.futariTime)S.futariTime='21:00';
 if(!S.notif)S.notif={msg:true,daily:true,anni:true};
@@ -27,6 +27,9 @@ if(typeof S.uid!=='string')S.uid='';
 if(!S.pushSubs||typeof S.pushSubs!=='object')S.pushSubs={};
 function ensureWallet(){if(!S.wallet||typeof S.wallet!=='object')S.wallet={coins:0,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:''};if(typeof S.wallet.coins!=='number')S.wallet.coins=0;if(typeof S.wallet.goal!=='number'||!S.wallet.goal)S.wallet.goal=1000;if(!S.wallet.goalName)S.wallet.goalName='デート基金';if(typeof S.wallet.earnedToday!=='number')S.wallet.earnedToday=0;if(typeof S.wallet.earnedDate!=='string')S.wallet.earnedDate='';}
 ensureWallet();
+function ensureBest(){if(!S.bestScores||typeof S.bestScores!=='object')S.bestScores={tap:0,catch:0,quiz:0,memory:0};['tap','catch','quiz','memory'].forEach(k=>{if(typeof S.bestScores[k]!=='number')S.bestScores[k]=0})}
+ensureBest();
+if(typeof S.soundOn!=='boolean')S.soundOn=true;
 
 // ---------- Firebase Firestore リアルタイム同期 ----------
 // 公開用のクライアント設定です（パスワードや秘密情報ではありません）。
@@ -166,9 +169,9 @@ const SECTIONS={
   annis:['annis'],
   pet:['pet'],
   settings:['qDate'],
-  money:['wallet'],
+  money:['wallet','bestScores'],
 };
-const LOCAL_ONLY=['album','notif','notifLog','unreadChat','lastDailyNotified','lastAnniNotified','view','_sectionTs','code','linkedCode','roomId','uid'];
+const LOCAL_ONLY=['album','notif','notifLog','unreadChat','lastDailyNotified','lastAnniNotified','view','_sectionTs','code','linkedCode','roomId','uid','soundOn'];
 let syncUnsub=null, syncTimer=null, lastPushed=null, applyingRemote=false, syncStarted=false;
 function sectionSnapshot(){
   const out={};
@@ -320,8 +323,30 @@ const STAMPS=['❤️','😍','🥰','😘','🎉','👍','😂','💐'];
 function daysBetween(a,b){return Math.floor((new Date(b)-new Date(a))/86400000)}
 function nextOccur(dateStr){if(!dateStr)return null;const now=new Date();const d=new Date(dateStr);let n=new Date(now.getFullYear(),d.getMonth(),d.getDate());if(n<new Date(now.toDateString()))n.setFullYear(n.getFullYear()+1);return n}
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-// navigation
-document.querySelectorAll('.bottomnav button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.bottomnav button').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));$('page-'+b.dataset.page).classList.add('active');if(b.dataset.page==='chat'){S.unreadChat=0;saveLocal();renderBadge()}window.scrollTo(0,0)}));
+// navigation（5タブ：ホーム／チャット／きろく／ゲーム／もっと）
+function switchPage(name){
+  document.querySelectorAll('.bottomnav button').forEach(x=>x.classList.toggle('active',x.dataset.page===name));
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  const pg=$('page-'+name);if(pg)pg.classList.add('active');
+  if(name==='chat'){S.unreadChat=0;saveLocal();renderBadge()}
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('.bottomnav button').forEach(b=>b.addEventListener('click',()=>switchPage(b.dataset.page)));
+// きろくタブ：メニューでセクションを切り替える
+function switchRec(name){
+  document.querySelectorAll('.rec-menu-btn').forEach(b=>b.classList.toggle('active',b.dataset.rec===name));
+  document.querySelectorAll('.rec-sec').forEach(s=>s.classList.toggle('active',s.id==='rec-'+name));
+}
+document.querySelectorAll('.rec-menu-btn').forEach(b=>b.addEventListener('click',()=>switchRec(b.dataset.rec)));
+// ゲームタブ：ゲームカードで遊ぶゲームを切り替える
+function showGame(name){
+  document.querySelectorAll('.game-card').forEach(c=>c.classList.toggle('active',c.dataset.game===name));
+  document.querySelectorAll('.game-area').forEach(a=>a.classList.toggle('active',a.id==='game-'+name));
+}
+document.querySelectorAll('.game-card').forEach(c=>c.addEventListener('click',()=>showGame(c.dataset.game)));
+if($('homeWalletCard'))$('homeWalletCard').addEventListener('click',()=>switchPage('games'));
+if($('petToShop'))$('petToShop').onclick=()=>switchPage('games');
+if($('homeQGo'))$('homeQGo').onclick=()=>switchPage('more');
 // home
 function renderHome(){
   $('coupleNames').textContent=(S.myName||'あなた')+' 💕 '+(S.partnerName||'パートナー');
@@ -339,7 +364,24 @@ function renderHome(){
   const rc=$('roomCode');if(rc)rc.textContent=(S.roomId||'------').toUpperCase();
   const il=$('inviteLink');if(il)il.textContent=S.roomId?('https://ryoya0320.github.io/aaa/?invite='+S.roomId.toUpperCase()):'';
   const ib=$('inviteBox');if(ib)ib.classList.toggle('hidden',!S.roomId);
+  // ホームのおさいふサマリー
+  ensureWallet();
+  if($('homeWalletCoins'))$('homeWalletCoins').textContent=S.wallet.coins+' コイン';
+  const hgoal=Math.max(1,S.wallet.goal||1000);
+  if($('homeGoalBar'))$('homeGoalBar').style.width=Math.min(100,Math.round(S.wallet.coins/hgoal*100))+'%';
+  if($('homeGoalText'))$('homeGoalText').textContent=(S.wallet.goalName||'デート基金')+'まで あと '+Math.max(0,hgoal-S.wallet.coins)+' コイン';
+  renderHomeQ();
 }
+// ホームの「今日のふたりタイム質問」（開いていればその場で答えられる）
+function renderHomeQ(){
+  const unlocked=isQUnlocked();
+  if($('homeQLock'))$('homeQLock').textContent=unlocked?'':('ふたりタイム（'+(S.futariTime||'21:00')+'）になったら、今日の質問が開くよ。');
+  if($('homeQText'))$('homeQText').textContent=unlocked?('Q. '+QUESTIONS[S.qIndex%QUESTIONS.length]):'Q. ？？？（ふたりタイムまでお楽しみに）';
+  if($('homeQAnswer'))$('homeQAnswer').disabled=!unlocked;
+  if($('homeQSave'))$('homeQSave').disabled=!unlocked;
+  if($('homeQGo'))$('homeQGo').classList.toggle('hidden',unlocked);
+}
+$('homeQSave').onclick=()=>{if(!isQUnlocked())return;const a=$('homeQAnswer').value.trim();if(!a)return;S.answers.push({q:QUESTIONS[S.qIndex%QUESTIONS.length],a,date:todayStr()});$('homeQAnswer').value='';addPetXp(5,5);showToast('回答したよ！ もちたまが成長したよ');save()};
 // 設定タブのプロフィール編集カード
 function renderProfileSettings(){
   if($('pfMyName'))$('pfMyName').value=S.myName||'';
@@ -462,9 +504,9 @@ $('authLogout').onclick=async()=>{if(!auth)return;try{await auth.signOut();stopS
 // export/import
 $('exportData').onclick=()=>{const t=JSON.stringify(S);if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>$('ioMsg').textContent='共有データをコピーしました。相手に送ってね');else $('ioMsg').textContent=t};
 $('downloadData').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='couple-data.json';a.click()};
-$('importData').onclick=()=>{try{const d=JSON.parse($('importText').value.trim());if(!d||typeof d!=='object')throw 0;S=d;ensureWallet();if(!S.pushSubs||typeof S.pushSubs!=='object')S.pushSubs={};if(!S.code)S.code=makeCode();if(!S.roomId&&S.linked&&S.linkedCode)S.roomId=String(S.linkedCode).trim().toLowerCase();save();$('ioMsg').textContent='読み込みました💕 ふたりのデータがそろいました'}catch(e){$('ioMsg').textContent='読み込めませんでした。コピーしたテキストが正しいか確認してね'}};
+$('importData').onclick=()=>{try{const d=JSON.parse($('importText').value.trim());if(!d||typeof d!=='object')throw 0;S=d;ensureWallet();ensureBest();if(typeof S.soundOn!=='boolean')S.soundOn=true;if(!S.pushSubs||typeof S.pushSubs!=='object')S.pushSubs={};if(!S.code)S.code=makeCode();if(!S.roomId&&S.linked&&S.linkedCode)S.roomId=String(S.linkedCode).trim().toLowerCase();save();$('ioMsg').textContent='読み込みました💕 ふたりのデータがそろいました'}catch(e){$('ioMsg').textContent='読み込めませんでした。コピーしたテキストが正しいか確認してね'}};
 // sample / reset
-$('sampleData').onclick=()=>{S.myName='あなた';S.partnerName='パートナー';S.anniv='2025-11-30';S.roomId=S.roomId||makeCode().toLowerCase();S.myBirth='2000-04-01';S.partnerBirth='2000-05-02';S.linked=true;S.love=42;S.wallet={coins:150,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:todayStr()};S.word='今日もありがとう、大好きだよ';S.messages=[{id:uid(),who:'partner',text:'おはよう☀️ 今日はデート楽しみだね',date:todayStr()},{id:uid(),who:'me',text:'おはよう！楽しみ💕',date:todayStr()}];S.events=[{id:uid(),date:todayStr(),title:'カフェデート',kind:'デート'}];S.diary=[{id:uid(),date:todayStr(),title:'はじめてのカフェ',mood:'😊 楽しかった',body:'ふたりでケーキを食べた。とても幸せだった。'}];S.todos=[{id:uid(),text:'牛乳を買う',who:'あなた',done:false}];S.bucket=[{id:uid(),text:'海に行きたい',done:false}];S.annis=[{id:uid(),name:'付き合った日',date:'2025-11-30'}];save();alert('サンプルを入れました')};
+$('sampleData').onclick=()=>{S.myName='あなた';S.partnerName='パートナー';S.anniv='2025-11-30';S.roomId=S.roomId||makeCode().toLowerCase();S.myBirth='2000-04-01';S.partnerBirth='2000-05-02';S.linked=true;S.love=42;S.wallet={coins:150,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:todayStr()};S.bestScores={tap:0,catch:0,quiz:0,memory:0};S.word='今日もありがとう、大好きだよ';S.messages=[{id:uid(),who:'partner',text:'おはよう☀️ 今日はデート楽しみだね',date:todayStr()},{id:uid(),who:'me',text:'おはよう！楽しみ💕',date:todayStr()}];S.events=[{id:uid(),date:todayStr(),title:'カフェデート',kind:'デート'}];S.diary=[{id:uid(),date:todayStr(),title:'はじめてのカフェ',mood:'😊 楽しかった',body:'ふたりでケーキを食べた。とても幸せだった。'}];S.todos=[{id:uid(),text:'牛乳を買う',who:'あなた',done:false}];S.bucket=[{id:uid(),text:'海に行きたい',done:false}];S.annis=[{id:uid(),name:'付き合った日',date:'2025-11-30'}];save();alert('サンプルを入れました')};
 $('resetData').onclick=()=>{if(confirm('本当にすべてのデータを消しますか？')){localStorage.removeItem(KEY);location.reload()}};
 
 // ---------- Pet: もちたま (original) ----------
@@ -481,6 +523,11 @@ function renderPet(){
   const st=$('petStage');if(!st)return;
   st.textContent=petStage(S.pet.xp);
   $('petXp').textContent=S.pet.xp;$('petPebbles').textContent=S.pet.pebbles;
+  // 次の成長までの進み具合
+  const stages=[0,10,30,60];const xp=S.pet.xp;let pct=100,nextText='さいこうの姿だよ！';
+  for(let i=0;i<stages.length-1;i++){if(xp<stages[i+1]){pct=Math.round((xp-stages[i])/(stages[i+1]-stages[i])*100);nextText='次の成長まで あと '+(stages[i+1]-xp)+' ポイント';break}}
+  if($('petXpBar'))$('petXpBar').style.width=pct+'%';
+  if($('petXpNext'))$('petXpNext').textContent=nextText;
   const sp=$('petSparkles');if(sp)sp.style.display=S.pet.xp>=60?'':'none';
   const mouth=$('petMouth');if(mouth)mouth.setAttribute('d',S.pet.xp>=30?'M50 64 Q60 74 70 64':'M52 66 Q60 73 68 66');
   const room=$('roomDecor');
@@ -514,7 +561,28 @@ function claimCoins(amount,btn,resultEl){
   if(resultEl)resultEl.textContent=got>0?('🪙 '+got+'コインを受け取ったよ！'):('今日の上限（200コイン）に達したよ。明日また遊んでね');
   if(btn)btn.classList.add('hidden');
   showToast(got>0?got+'コインを受け取ったよ！':'今日はもうコインがもらえないよ');
+  if(got>0){confetti();sfxFanfare()}
 }
+function confetti(){
+  const layer=$('confettiLayer');if(!layer)return;
+  const colors=['#ff5d8f','#ffb3c6','#ffd166','#8ce8a0','#7ec8f7','#c3a6f7'];
+  for(let i=0;i<40;i++){
+    const p=document.createElement('span');p.className='confetti-piece';
+    p.style.left=(Math.random()*100)+'%';
+    p.style.background=colors[i%colors.length];
+    p.style.animationDelay=(Math.random()*0.35)+'s';
+    layer.appendChild(p);
+    setTimeout(()=>p.remove(),2200);
+  }
+}
+function renderBestScores(){
+  ensureBest();
+  if($('bestTap'))$('bestTap').textContent='ベスト：'+S.bestScores.tap;
+  if($('bestCatch'))$('bestCatch').textContent='ベスト：'+S.bestScores.catch;
+  if($('bestQuiz'))$('bestQuiz').textContent='ベスト：'+S.bestScores.quiz+'コイン';
+  if($('bestMemory'))$('bestMemory').textContent='ベスト：'+S.bestScores.memory+'コイン';
+}
+function updateBest(key,val){ensureBest();if(val>S.bestScores[key]){S.bestScores[key]=val;return true}return false}
 function renderWallet(){
   walletDailyReset();const w=S.wallet;
   if($('walletCoins'))$('walletCoins').textContent=w.coins+' コイン';
@@ -526,28 +594,75 @@ function renderWallet(){
   if($('goalRemain'))$('goalRemain').textContent=Math.max(0,goal-w.coins);
   if($('goalNameInput')&&document.activeElement!==$('goalNameInput'))$('goalNameInput').value=w.goalName||'';
   if($('goalAmountInput')&&document.activeElement!==$('goalAmountInput'))$('goalAmountInput').value=goal;
+  renderBestScores();
 }
 $('saveGoal').onclick=()=>{ensureWallet();const n=$('goalNameInput').value.trim();const g=parseInt($('goalAmountInput').value,10);if(n)S.wallet.goalName=n;if(g&&g>0)S.wallet.goal=Math.min(100000,g);save();$('goalMsg').textContent='目標を保存したよ';showToast('貯金の目標を保存したよ')};
 
-// ---------- ミニゲーム ----------
-// 1. もちタップ（15秒）：1タップ＝1コイン
-let tap={active:false,score:0,left:15,iv:null};
-$('tapStart').onclick=()=>{if(tap.active)return;tap.active=true;tap.score=0;tap.left=15;$('tapScore').textContent='0';$('tapTime').textContent='15';$('tapResult').textContent='';$('tapClaim').classList.add('hidden');$('tapBtn').disabled=false;$('tapStart').disabled=true;
-  tap.iv=setInterval(()=>{tap.left--;if(tap.left<=0){endTap()}else $('tapTime').textContent=tap.left},1000)};
-function endTap(){clearInterval(tap.iv);tap.active=false;$('tapBtn').disabled=true;$('tapStart').disabled=false;$('tapTime').textContent='0';$('tapResult').textContent='結果：'+tap.score+'タップ！ '+tap.score+'コインがもらえるよ';$('tapClaim').classList.remove('hidden');$('tapClaim').dataset.coins=tap.score}
-$('tapBtn').onclick=()=>{if(!tap.active)return;tap.score++;$('tapScore').textContent=tap.score};
+// ---------- ミニゲーム（効果音つき・ベストスコアつき） ----------
+// 効果音：Web Audioで作る小さな音（外部ファイルなし）。S.soundOnでオン/オフ（端末のみ）。
+let audioCtx=null;
+function ac(){if(!audioCtx){try{audioCtx=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(audioCtx&&audioCtx.state==='suspended')audioCtx.resume();return audioCtx}
+function tone(freq,dur,type,vol,slideTo,delay){
+  if(!S.soundOn)return;const c=ac();if(!c)return;
+  const t0=c.currentTime+(delay||0);
+  const o=c.createOscillator(),g=c.createGain();
+  o.type=type||'sine';o.frequency.setValueAtTime(freq,t0);
+  if(slideTo)o.frequency.exponentialRampToValueAtTime(slideTo,t0+dur);
+  g.gain.setValueAtTime(vol||0.15,t0);g.gain.exponentialRampToValueAtTime(0.001,t0+dur);
+  o.connect(g);g.connect(c.destination);o.start(t0);o.stop(t0+dur);
+}
+function sfxPop(combo){const base=480+Math.min(combo||0,24)*18;tone(base,0.08,'triangle',0.18,base*1.7)}
+function sfxGolden(){tone(880,0.12,'sine',0.18);tone(1318,0.18,'sine',0.16,null,0.07)}
+function sfxCatch(combo){tone(620+Math.min(combo||0,10)*30,0.07,'triangle',0.16,900)}
+function sfxStone(){tone(170,0.16,'square',0.1,80)}
+function sfxMiss(){tone(300,0.12,'sine',0.08,150)}
+function sfxCorrect(){tone(660,0.1,'sine',0.16);tone(880,0.14,'sine',0.16,null,0.08)}
+function sfxWrong(){tone(220,0.18,'sawtooth',0.08,150)}
+function sfxFlip(){tone(420,0.05,'triangle',0.1,560)}
+function sfxMatch(){tone(523,0.1,'sine',0.15);tone(659,0.1,'sine',0.15,null,0.07);tone(784,0.16,'sine',0.15,null,0.14)}
+function sfxFanfare(){[523,659,784,1047].forEach((f,i)=>tone(f,0.16,'triangle',0.16,null,i*0.09))}
+function updateSoundToggle(){const b=$('soundToggle');if(b)b.textContent=S.soundOn?'🔊 サウンド：オン':'🔇 サウンド：オフ'}
+if($('soundToggle'))$('soundToggle').onclick=()=>{S.soundOn=!S.soundOn;saveLocal();updateSoundToggle();if(S.soundOn)sfxPop(0)};
+updateSoundToggle();
+
+// 1. もちタップ（15秒）：コンボ倍率＋金色のもち
+let tap={active:false,score:0,left:15,iv:null,combo:0,lastTap:0,golden:false,goldenTo:null,goldenNext:null};
+function tapMultiplier(){return tap.combo>=20?3:tap.combo>=8?2:1}
+function floatNum(text,gold){
+  const wrap=$('tapWrap');if(!wrap)return;
+  const s=document.createElement('span');s.className='float-num'+(gold?' gold':'');s.textContent=text;
+  s.style.left=(35+Math.random()*30)+'%';
+  wrap.appendChild(s);setTimeout(()=>s.remove(),750);
+}
+function scheduleGolden(){
+  if(!tap.active)return;
+  tap.goldenNext=setTimeout(()=>{
+    if(!tap.active)return;
+    tap.golden=true;
+    const btn=$('tapBtn');btn.classList.add('golden');btn.textContent='🌟';
+    $('tapWrap').classList.add('shake');setTimeout(()=>$('tapWrap').classList.remove('shake'),260);
+    tap.goldenTo=setTimeout(()=>{tap.golden=false;btn.classList.remove('golden');btn.textContent='🍡';scheduleGolden()},900);
+  },2200+Math.random()*2200);
+}
+$('tapStart').onclick=()=>{if(tap.active)return;tap.active=true;tap.score=0;tap.left=15;tap.combo=0;tap.lastTap=0;tap.golden=false;$('tapScore').textContent='0';$('tapTime').textContent='15';$('tapCombo').textContent='×1';$('tapResult').textContent='';$('tapClaim').classList.add('hidden');$('tapBtn').disabled=false;$('tapStart').disabled=true;scheduleGolden();
+  tap.iv=setInterval(()=>{tap.left-=0.25;if(tap.left<=0){endTap()}else $('tapTime').textContent=Math.ceil(tap.left)},250)};
+function endTap(){clearInterval(tap.iv);clearTimeout(tap.goldenTo);clearTimeout(tap.goldenNext);tap.active=false;tap.golden=false;const btn=$('tapBtn');btn.classList.remove('golden');btn.textContent='🍡';btn.disabled=true;$('tapStart').disabled=false;$('tapTime').textContent='0';const isBest=updateBest('tap',tap.score);saveLocal();renderBestScores();$('tapResult').textContent='結果：'+tap.score+'点！'+(isBest?' ベスト更新🎉':'')+' '+tap.score+'コインがもらえるよ';$('tapClaim').classList.remove('hidden');$('tapClaim').dataset.coins=tap.score;sfxFanfare()}
+$('tapBtn').onclick=()=>{if(!tap.active)return;const now=Date.now();tap.combo=(now-tap.lastTap<=450)?tap.combo+1:1;tap.lastTap=now;const btn=$('tapBtn');btn.classList.remove('pop');void btn.offsetWidth;btn.classList.add('pop');
+  if(tap.golden){tap.score+=5;floatNum('+5',true);sfxGolden();clearTimeout(tap.goldenTo);tap.golden=false;btn.classList.remove('golden');btn.textContent='🍡';scheduleGolden()}
+  else{const gain=tapMultiplier();tap.score+=gain;floatNum('+'+gain,false);sfxPop(tap.combo)}
+  $('tapScore').textContent=tap.score;$('tapCombo').textContent='×'+tapMultiplier()};
 $('tapClaim').onclick=e=>{claimCoins(parseInt(e.target.dataset.coins||'0',10),$('tapClaim'),$('tapResult'))};
 
-// 2. もちキャッチ（30秒）：もち＝+3、石＝-5
+// 2. もちキャッチ（30秒）：だんだん速くなる＋金色＋連続ボーナス
 const CATCH_W=300,CATCH_H=320;
-let catchG={active:false,score:0,left:30,items:[],basketX:150,iv:null,raf:0,lastSpawn:0,lastTs:0};
+let catchG={active:false,score:0,left:30,elapsed:0,items:[],floats:[],basketX:150,iv:null,raf:0,lastSpawn:0,lastTs:0,combo:0,squash:0};
 const catchCanvas=$('catchCanvas'),cctx=catchCanvas.getContext('2d');
-function spawnCatchItem(){const kind=Math.random()<0.25?'stone':'mochi';catchG.items.push({x:20+Math.random()*(CATCH_W-40),y:-16,vy:0.10+Math.random()*0.06,kind,pink:Math.random()<0.5,r:15})}
+function spawnCatchItem(){const r=Math.random();const kind=r<0.22?'stone':(r<0.32?'gold':'mochi');const speed=(0.10+Math.random()*0.06)*(1+catchG.elapsed*0.045);catchG.items.push({x:20+Math.random()*(CATCH_W-40),y:-16,vy:speed,kind,pink:Math.random()<0.5,r:15})}
 function drawCatch(){
   cctx.clearRect(0,0,CATCH_W,CATCH_H);
   for(const it of catchG.items){
-    if(it.kind==='mochi'){
-      cctx.beginPath();cctx.arc(it.x,it.y,it.r,0,Math.PI*2);cctx.fillStyle=it.pink?'#ffb7d1':'#fff8e7';cctx.fill();cctx.strokeStyle='#f2c9a0';cctx.lineWidth=2;cctx.stroke();
+    if(it.kind==='mochi'||it.kind==='gold'){
+      cctx.beginPath();cctx.arc(it.x,it.y,it.r,0,Math.PI*2);cctx.fillStyle=it.kind==='gold'?'#ffd166':(it.pink?'#ffb7d1':'#fff8e7');cctx.fill();cctx.strokeStyle=it.kind==='gold'?'#e8a317':'#f2c9a0';cctx.lineWidth=2;cctx.stroke();
       cctx.fillStyle='#4a2c35';cctx.beginPath();cctx.arc(it.x-5,it.y-2,2.4,0,Math.PI*2);cctx.arc(it.x+5,it.y-2,2.4,0,Math.PI*2);cctx.fill();
       cctx.strokeStyle='#4a2c35';cctx.lineWidth=1.6;cctx.beginPath();cctx.arc(it.x,it.y+3,4,0.15*Math.PI,0.85*Math.PI);cctx.stroke();
     }else{
@@ -555,25 +670,42 @@ function drawCatch(){
       cctx.strokeStyle='#6b7178';cctx.lineWidth=1.6;cctx.beginPath();cctx.moveTo(it.x-7,it.y-4);cctx.lineTo(it.x+2,it.y+2);cctx.lineTo(it.x+7,it.y-5);cctx.stroke();
     }
   }
-  // basket
+  // floating texts
+  cctx.font='bold 15px sans-serif';cctx.textAlign='center';
+  for(const f of catchG.floats){cctx.fillStyle=f.color;cctx.fillText(f.text,f.x,f.y)}
+  // basket (squash on catch)
+  const bh=22*(1-0.32*catchG.squash),by=CATCH_H-8-bh;
   cctx.fillStyle='#ff8fab';
-  if(cctx.roundRect){cctx.beginPath();cctx.roundRect(catchG.basketX-45,CATCH_H-30,90,22,8);cctx.fill()}
-  else cctx.fillRect(catchG.basketX-45,CATCH_H-30,90,22);
-  cctx.fillStyle='#ff5d8f';cctx.fillRect(catchG.basketX-45,CATCH_H-30,90,6);
+  if(cctx.roundRect){cctx.beginPath();cctx.roundRect(catchG.basketX-45,by,90,bh,8);cctx.fill()}
+  else cctx.fillRect(catchG.basketX-45,by,90,bh);
+  cctx.fillStyle='#ff5d8f';cctx.fillRect(catchG.basketX-45,by,90,6);
 }
+function catchFloat(x,y,text,color){catchG.floats.push({x,y,text,color,life:1})}
 function catchLoop(ts){
   if(!catchG.active)return;
   const dt=ts-(catchG.lastTs||ts);catchG.lastTs=ts;
-  if(ts-catchG.lastSpawn>650){catchG.lastSpawn=ts;spawnCatchItem()}
+  catchG.elapsed+=dt/1000;
+  const spawnEvery=Math.max(380,650-catchG.elapsed*9);
+  if(ts-catchG.lastSpawn>spawnEvery){catchG.lastSpawn=ts;spawnCatchItem()}
   for(const it of catchG.items)it.y+=it.vy*dt;
   catchG.items=catchG.items.filter(it=>{
     if(it.y>=CATCH_H-46&&Math.abs(it.x-catchG.basketX)<48){
-      catchG.score+=it.kind==='mochi'?3:-5;
-      $('catchScore').textContent=catchG.score;
+      if(it.kind==='stone'){catchG.score-=5;catchG.combo=0;catchFloat(it.x,it.y,'-5','#6b7178');sfxStone()}
+      else{
+        catchG.combo++;catchG.squash=1;
+        const pts=it.kind==='gold'?10:3;catchG.score+=pts;
+        catchFloat(it.x,it.y,'+'+pts,it.kind==='gold'?'#e8a317':'#ff5d8f');
+        if(it.kind==='gold')sfxGolden();else sfxCatch(catchG.combo);
+        if(catchG.combo%5===0){catchG.score+=5;catchFloat(catchG.basketX,CATCH_H-60,'連続ボーナス +5','#ff5d8f')}
+      }
+      $('catchScore').textContent=catchG.score;$('catchCombo').textContent=catchG.combo;
       return false;
     }
-    return it.y<CATCH_H+24;
+    if(it.y>=CATCH_H+24){if(it.kind!=='stone'&&catchG.combo>0){catchG.combo=0;$('catchCombo').textContent='0';sfxMiss()}return false}
+    return true;
   });
+  catchG.floats=catchG.floats.filter(f=>{f.y-=dt*0.05;f.life-=dt/700;return f.life>0});
+  catchG.squash*=0.86;
   drawCatch();
   catchG.raf=requestAnimationFrame(catchLoop);
 }
@@ -581,14 +713,14 @@ function catchMove(clientX){const r=catchCanvas.getBoundingClientRect();catchG.b
 catchCanvas.addEventListener('pointermove',e=>{if(catchG.active)catchMove(e.clientX)});
 catchCanvas.addEventListener('pointerdown',e=>{if(catchG.active)catchMove(e.clientX)});
 window.addEventListener('keydown',e=>{if(!catchG.active)return;if(e.key==='ArrowLeft')catchG.basketX=Math.max(45,catchG.basketX-22);if(e.key==='ArrowRight')catchG.basketX=Math.min(CATCH_W-45,catchG.basketX+22)});
-$('catchStart').onclick=()=>{if(catchG.active)return;catchG.active=true;catchG.score=0;catchG.left=30;catchG.items=[];catchG.basketX=150;catchG.lastSpawn=0;catchG.lastTs=0;$('catchScore').textContent='0';$('catchTime').textContent='30';$('catchResult').textContent='';$('catchClaim').classList.add('hidden');$('catchStart').disabled=true;drawCatch();
+$('catchStart').onclick=()=>{if(catchG.active)return;catchG.active=true;catchG.score=0;catchG.left=30;catchG.elapsed=0;catchG.combo=0;catchG.squash=0;catchG.items=[];catchG.floats=[];catchG.basketX=150;catchG.lastSpawn=0;catchG.lastTs=0;$('catchScore').textContent='0';$('catchTime').textContent='30';$('catchCombo').textContent='0';$('catchResult').textContent='';$('catchClaim').classList.add('hidden');$('catchStart').disabled=true;drawCatch();
   catchG.raf=requestAnimationFrame(catchLoop);
   catchG.iv=setInterval(()=>{catchG.left--;if(catchG.left<=0){endCatch()}else $('catchTime').textContent=catchG.left},1000)};
-function endCatch(){clearInterval(catchG.iv);cancelAnimationFrame(catchG.raf);catchG.active=false;$('catchStart').disabled=false;$('catchTime').textContent='0';const coins=Math.max(0,catchG.score);$('catchResult').textContent='結果：スコア '+catchG.score+'！ '+coins+'コインがもらえるよ';$('catchClaim').classList.remove('hidden');$('catchClaim').dataset.coins=coins}
+function endCatch(){clearInterval(catchG.iv);cancelAnimationFrame(catchG.raf);catchG.active=false;$('catchStart').disabled=false;$('catchTime').textContent='0';const coins=Math.max(0,catchG.score);const isBest=updateBest('catch',catchG.score);saveLocal();renderBestScores();$('catchResult').textContent='結果：スコア '+catchG.score+'！'+(isBest?' ベスト更新🎉':'')+' '+coins+'コインがもらえるよ';$('catchClaim').classList.remove('hidden');$('catchClaim').dataset.coins=coins;sfxFanfare()}
 $('catchClaim').onclick=e=>{claimCoins(parseInt(e.target.dataset.coins||'0',10),$('catchClaim'),$('catchResult'))};
 drawCatch();
 
-// 3. ふたりクイズ（10問）：1問正解＝10コイン
+// 3. ふたりクイズ（10問・1問10秒）：連続正解ボーナス＋ランク
 const MONEY_QUIZ=[
  {q:'「永遠」を英語でいうと？',c:['Forever','Eternity','Always','Infinity'],a:1},
  {q:'バレンタインデーは何月何日？',c:['1月14日','2月14日','3月14日','12月25日'],a:1},
@@ -601,27 +733,69 @@ const MONEY_QUIZ=[
  {q:'このカップルアプリの名前は？',c:['ふたり∞','Eternity','もちたま','Forever'],a:1},
  {q:'ふたりで過ごすと増えるものは？',c:['思い出','宿題','洗濯物','請求書'],a:0},
 ];
-let quiz={active:false,idx:0,correct:0,answered:false};
+let quiz={active:false,idx:0,correct:0,coins:0,streak:0,answered:false,timerIv:null,timeLeft:10};
+function quizRank(correct){if(correct>=10)return'ふたり博士';if(correct>=8)return'ふたり名人';if(correct>=6)return'ふたり上級者';if(correct>=4)return'ふたり中級者';return'ふたり初心者'}
+function stopQuizTimer(){if(quiz.timerIv){clearInterval(quiz.timerIv);quiz.timerIv=null}}
 function showQuizQ(){
   const q=MONEY_QUIZ[quiz.idx];
   $('quizQ').textContent='第'+(quiz.idx+1)+'問：'+q.q;
   $('quizChoices').innerHTML=q.c.map((ch,i)=>'<button class="quiz-choice" onclick="answerQuiz('+i+')">'+ch+'</button>').join('');
   $('quizFeedback').textContent='';quiz.answered=false;
+  quiz.timeLeft=10;$('quizTimerText').textContent='10';$('quizTimerBar').style.width='100%';
+  stopQuizTimer();
+  quiz.timerIv=setInterval(()=>{quiz.timeLeft-=0.1;if(quiz.timeLeft<=0){$('quizTimerText').textContent='0';$('quizTimerBar').style.width='0%';answerQuiz(-1)}else{$('quizTimerText').textContent=Math.ceil(quiz.timeLeft);$('quizTimerBar').style.width=(quiz.timeLeft*10)+'%'}},100);
 }
 window.answerQuiz=i=>{
-  if(!quiz.active||quiz.answered)return;quiz.answered=true;
+  if(!quiz.active||quiz.answered)return;quiz.answered=true;stopQuizTimer();
   const q=MONEY_QUIZ[quiz.idx];
   const btns=document.querySelectorAll('#quizChoices .quiz-choice');
   btns.forEach((b,j)=>{b.disabled=true;if(j===q.a)b.classList.add('correct');else if(j===i)b.classList.add('wrong')});
-  if(i===q.a){quiz.correct++;$('quizFeedback').textContent='正解！ +10コイン'}else{$('quizFeedback').textContent='ざんねん。正解は「'+q.c[q.a]+'」だよ'}
+  if(i===q.a){quiz.correct++;quiz.streak++;const bonus=quiz.streak>=3?5:0;quiz.coins+=10+bonus;$('quizFeedback').textContent='正解！ +'+(10+bonus)+'コイン'+(bonus?'（連続ボーナス！）':'');sfxCorrect()}
+  else{quiz.streak=0;$('quizFeedback').textContent=(i<0?'時間切れ！':'ざんねん。')+'正解は「'+q.c[q.a]+'」だよ';sfxWrong()}
+  $('quizStreak').textContent=quiz.streak;
   setTimeout(()=>{
     quiz.idx++;
     if(quiz.idx>=MONEY_QUIZ.length){endQuiz()}else showQuizQ();
   },900);
 };
-function endQuiz(){quiz.active=false;$('quizStart').disabled=false;const coins=quiz.correct*10;$('quizQ').textContent='おつかれさま！';$('quizChoices').innerHTML='';$('quizFeedback').textContent='';$('quizResult').textContent='結果：'+quiz.correct+'/10問正解！ '+coins+'コインがもらえるよ';$('quizClaim').classList.remove('hidden');$('quizClaim').dataset.coins=coins}
-$('quizStart').onclick=()=>{if(quiz.active)return;quiz.active=true;quiz.idx=0;quiz.correct=0;$('quizResult').textContent='';$('quizClaim').classList.add('hidden');$('quizStart').disabled=true;showQuizQ()};
+function endQuiz(){stopQuizTimer();quiz.active=false;$('quizStart').disabled=false;$('quizQ').textContent='おつかれさま！';$('quizChoices').innerHTML='';$('quizFeedback').textContent='';const isBest=updateBest('quiz',quiz.coins);saveLocal();renderBestScores();$('quizResult').textContent='結果：'+quiz.correct+'/10問正解！ ランクは「'+quizRank(quiz.correct)+'」'+(isBest?' ベスト更新🎉':'')+' '+quiz.coins+'コインがもらえるよ';$('quizClaim').classList.remove('hidden');$('quizClaim').dataset.coins=quiz.coins;sfxFanfare()}
+$('quizStart').onclick=()=>{if(quiz.active)return;quiz.active=true;quiz.idx=0;quiz.correct=0;quiz.coins=0;quiz.streak=0;$('quizStreak').textContent='0';$('quizResult').textContent='';$('quizClaim').classList.add('hidden');$('quizStart').disabled=true;showQuizQ()};
 $('quizClaim').onclick=e=>{claimCoins(parseInt(e.target.dataset.coins||'0',10),$('quizClaim'),$('quizResult'))};
+
+// 4. もちメモリー（4×3・6ペア）：少ない手数ほどコインが多い
+const MEM_FACES=['🍡','🌸','⭐','💗','🌈','🍰'];
+let mem={active:false,moves:0,matched:0,flipped:[],lock:false,cards:[]};
+function memCoins(){return Math.max(10,60-2*Math.max(0,mem.moves-12))}
+function renderMemGrid(){
+  $('memGrid').innerHTML=mem.cards.map((c,i)=>'<button class="mem-card'+(c.flipped?' flipped':'')+(c.matched?' matched':'')+'" onclick="flipMem('+i+')"><span class="mem-inner"><span class="mem-face mem-back">🍡</span><span class="mem-face mem-front">'+c.face+'</span></span></button>').join('');
+  $('memMoves').textContent=mem.moves;$('memMatched').textContent=mem.matched;
+}
+function startMem(){
+  const deck=[...MEM_FACES,...MEM_FACES].sort(()=>Math.random()-0.5);
+  mem={active:true,moves:0,matched:0,flipped:[],lock:false,cards:deck.map(f=>({face:f,flipped:false,matched:false}))};
+  $('memResult').textContent='';$('memClaim').classList.add('hidden');
+  renderMemGrid();
+}
+window.flipMem=i=>{
+  if(!mem.active||mem.lock)return;
+  const c=mem.cards[i];if(!c||c.flipped||c.matched)return;
+  c.flipped=true;mem.flipped.push(i);sfxFlip();renderMemGrid();
+  if(mem.flipped.length<2)return;
+  mem.moves++;$('memMoves').textContent=mem.moves;
+  const [a,b]=mem.flipped;
+  if(mem.cards[a].face===mem.cards[b].face){
+    mem.cards[a].matched=mem.cards[b].matched=true;mem.matched++;mem.flipped=[];
+    sfxMatch();renderMemGrid();
+    if(mem.matched>=MEM_FACES.length)endMem();
+  }else{
+    mem.lock=true;
+    setTimeout(()=>{mem.cards[a].flipped=mem.cards[b].flipped=false;mem.flipped=[];mem.lock=false;renderMemGrid()},800);
+  }
+};
+function endMem(){mem.active=false;const coins=memCoins();const isBest=updateBest('memory',coins);saveLocal();renderBestScores();$('memResult').textContent='ぜんぶそろった！ '+mem.moves+'手でクリア！'+(isBest?' ベスト更新🎉':'')+' '+coins+'コインがもらえるよ';$('memClaim').classList.remove('hidden');$('memClaim').dataset.coins=coins;sfxFanfare()}
+$('memStart').onclick=()=>{startMem()};
+$('memClaim').onclick=e=>{claimCoins(parseInt(e.target.dataset.coins||'0',10),$('memClaim'),$('memResult'))};
+startMem();mem.active=false;
 
 // ---------- Notifications (local, browser-only) ----------
 function showToast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3000)}
