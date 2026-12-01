@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=20261201d"></head>
+<link rel="stylesheet" href="style.css?v=20261201e"></head>
 <body>
 <div id="toast" class="toast" role="status"></div>
 <div id="confettiLayer" aria-hidden="true"></div>
@@ -43,6 +43,7 @@
 <div>次の誕生日まで <b id="nextBirth">—</b></div></div>
 <div class="card"><h2>❓ 今日のふたりタイム質問</h2>
 <p id="homeQLock" class="muted"></p><p id="homeQText"></p>
+<p id="homeQPartnerState" class="muted"></p>
 <input id="homeQAnswer" placeholder="あなたの回答"><button id="homeQSave">回答を保存する</button>
 <button class="small secondary" id="homeQGo">もっとタブで見る</button></div>
 <div class="card pet-room" id="petRoom"><h2>もちたまのおへや</h2>
@@ -59,7 +60,7 @@
 <p class="muted">タップでゲームタブへ。ゲームでコインをためよう。</p></div>
 <div class="card"><h2>😊 今日の気分チェックイン</h2>
 <div class="row"><div><label>あなたの気分</label><select id="moodMe"><option>😊 最高</option><option>🙂 いい感じ</option><option>😐 ふつう</option><option>😢 ちょっと疲れた</option><option>😡 イライラ</option></select></div>
-<div><label>パートナーの気分</label><select id="moodPartner"><option>😊 最高</option><option>🙂 いい感じ</option><option>😐 ふつう</option><option>😢 ちょっと疲れた</option><option>😡 イライラ</option></select></div></div>
+<div><label id="moodPartnerLabel">パートナーの気分</label><p id="moodPartnerText" class="muted">連携すると相手の気分が表示されます</p></div></div>
 <button id="saveMood">気分を保存する</button><p id="moodSaved" class="muted"></p></div>
 </section>
 <!-- CHAT -->
@@ -216,13 +217,13 @@
 <div class="card"><h2>❓ ふたりの質問</h2>
 <p class="muted">ふたりタイム <input type="time" id="futariTime" value="21:00" style="width:auto;display:inline-block"> になったら、今日の質問が開くよ。アプリを開いていると、時間になったら通知でお知らせするよ。</p>
 <p id="qLock" class="muted"></p><p id="qText"></p><button class="secondary" id="nextQ">別の質問にする</button>
-<input id="qAnswer" placeholder="あなたの回答"><button id="saveQ">回答を保存する</button><div id="qHistory"></div></div>
+<input id="qAnswer" placeholder="あなたの回答"><button id="saveQ">回答を保存する</button><p id="qPartnerState" class="muted"></p><div id="qHistory"></div></div>
 <div class="card"><h2>📣 今日のふたりへの一言</h2><input id="dailyWord" placeholder="例：今日もありがとう、大好きだよ">
 <button id="saveWord">一言を保存する</button><p id="wordSaved" class="muted"></p></div>
 <div class="card"><h2>✏️ プロフィール編集</h2>
-<div class="row"><div><label>あなたの名前</label><input id="pfMyName" placeholder="あなた"></div><div><label>パートナーの名前</label><input id="pfPartnerName" placeholder="パートナー"></div></div>
-<div class="row"><div><label>付き合った日</label><input type="date" id="pfAnniv"></div><div><label>あなたの誕生日</label><input type="date" id="pfMyBirth"></div></div>
-<label>パートナーの誕生日</label><input type="date" id="pfPartnerBirth">
+<div class="row"><div><label>自分の名前</label><input id="pfMyName" placeholder="あなた"></div><div><label>自分の誕生日</label><input type="date" id="pfMyBirth"></div></div>
+<label>付き合った日</label><input type="date" id="pfAnniv">
+<p class="muted" id="pfPartnerInfo">相手がログインして名前を設定すると表示されます</p>
 <label>今日のふたりへの一言</label><input id="pfWord" placeholder="例：今日もありがとう、大好きだよ">
 <button id="saveProfileSettings">プロフィールを保存する</button><p id="pfMsg" class="muted"></p></div>
 <div class="card"><h2>🔗 ふたりの連携</h2>
@@ -285,6 +286,7 @@
 <p class="muted">同期や通知がうまくいかないときは、ここを見てね。足りないものが分かります。</p>
 <div class="diag-row"><span class="diag-label">ログイン</span><span class="diag-value" id="diagLogin">—</span></div>
 <div class="diag-row"><span class="diag-label">連携</span><span class="diag-value" id="diagLink">—</span></div>
+<div class="diag-row"><span class="diag-label">ふたりの認識</span><span class="diag-value" id="diagCouple">—</span></div>
 <div class="diag-row"><span class="diag-label">同期</span><span class="diag-value" id="diagSync">—</span></div>
 <div class="diag-row"><span class="diag-label">通知（自分）</span><span class="diag-value" id="diagPushMe">—</span></div>
 <div class="diag-row"><span class="diag-label">通知（相手）</span><span class="diag-value" id="diagPushPartner">—</span></div>
@@ -349,4 +351,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="app.js?v=20261201d"></script></body></html>
+<script src="app.js?v=20261201e"></script></body></html>

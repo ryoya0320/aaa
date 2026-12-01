@@ -234,6 +234,9 @@ button:disabled{opacity:.55}
 .diag-label{color:#8a6d75;flex:none}
 .diag-value{font-weight:700;text-align:right;word-break:break-all;color:#4a2c35}
 .acct-uid{font-size:12px;font-weight:400;color:#8a6d75}
+/* ふたりの認識：相手の気分・回答の状態表示 */
+#moodPartnerText{margin:10px 0 0;font-size:16px;color:#4a2c35}
+#homeQPartnerState,#qPartnerState{margin:6px 0;line-height:1.6}
 /* 通知を有効にする案内バナー（ホーム） */
 .push-banner{border:2px solid #ff8fab;background:#fff0f3}
 .push-banner.hidden{display:none}
