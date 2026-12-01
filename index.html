@@ -30,6 +30,34 @@
 <p class="muted">質問に答えたり、日記を書くと成長するよ。小石をためておへやをかざろう。</p>
 <div class="shop" id="petShop"></div></div>
 <div class="card"><h2>今月の気分トラッカー</h2><div id="moodChart"></div><p class="muted">今月の気分チェックインの回数だよ。</p></div>
+<div class="card"><h2>💰 ふたりのおさいふ</h2>
+<p class="muted">アプリ内のコインです。ほんとうのお金ではありません。ふたりでためる、共有のおさいふだよ。</p>
+<div class="big" id="walletCoins">0 コイン</div>
+<div class="center muted">今日ためたコイン <b id="walletToday">0</b> / 200 コイン</div>
+<div style="margin-top:10px"><span id="goalNameText">デート基金</span>まで あと <b id="goalRemain">1000</b> コイン</div>
+<div class="meter"><div id="goalBar" style="width:0%"></div></div>
+<div class="row"><div><label>貯金の目標の名前</label><input id="goalNameInput" placeholder="デート基金"></div><div><label>目標の金額（コイン）</label><input id="goalAmountInput" type="number" min="100" step="100" placeholder="1000"></div></div>
+<button id="saveGoal">目標を保存する</button><p id="goalMsg" class="muted"></p></div>
+<div class="card"><h2>🎮 ミニゲームでコインをためよう</h2>
+<p class="muted">1日200コインまでためられるよ。今日あと <b id="capRemain">200</b> コイン。</p>
+<h3>🍡 もちタップ（15秒）</h3>
+<p class="muted">もちをたくさんタップしよう。1タップ＝1コイン。</p>
+<div class="center"><div class="big" id="tapScore">0</div><div class="muted">残り <b id="tapTime">15</b> 秒</div>
+<button id="tapStart">スタート</button><br>
+<button id="tapBtn" class="tap-btn" disabled>🍡</button>
+<p id="tapResult" class="muted"></p><button id="tapClaim" class="hidden">コインを受け取る</button></div>
+<h3>🧺 もちキャッチ（30秒）</h3>
+<p class="muted">落ちてくるもちをキャッチ！ もち＝+3、石＝-5。カゴを指で動かしてね（← →キーでも動くよ）。</p>
+<canvas id="catchCanvas" width="300" height="320"></canvas>
+<div class="center"><div>スコア <b id="catchScore">0</b> ／ 残り <b id="catchTime">30</b> 秒</div>
+<button id="catchStart">スタート</button>
+<p id="catchResult" class="muted"></p><button id="catchClaim" class="hidden">コインを受け取る</button></div>
+<h3>❓ ふたりクイズ（10問）</h3>
+<p class="muted">1問正解＝10コイン。ぜんぶで100コイン。</p>
+<div id="quizArea"><p id="quizQ"></p><div id="quizChoices"></div><p id="quizFeedback" class="muted"></p>
+<button id="quizStart">クイズを始める</button>
+<p id="quizResult" class="muted"></p><button id="quizClaim" class="hidden">コインを受け取る</button></div>
+</div>
 <div class="card"><h2>😊 今日の気分チェックイン</h2>
 <div class="row"><div><label>あなたの気分</label><select id="moodMe"><option>😊 最高</option><option>🙂 いい感じ</option><option>😐 ふつう</option><option>😢 ちょっと疲れた</option><option>😡 イライラ</option></select></div>
 <div><label>パートナーの気分</label><select id="moodPartner"><option>😊 最高</option><option>🙂 いい感じ</option><option>😐 ふつう</option><option>😢 ちょっと疲れた</option><option>😡 イライラ</option></select></div></div>

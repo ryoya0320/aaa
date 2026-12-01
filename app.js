@@ -8,7 +8,7 @@ function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){
 function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll();scheduleSync()}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function saveAsync(){const run=()=>{saveLocal();scheduleSync()};if(window.requestIdleCallback){try{requestIdleCallback(run,{timeout:500});return}catch(e){}}setTimeout(run,0)}
-let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',roomId:'',uid:'',love:20,moodMe:'',moodPartner:'',word:'',view:'あなた',messages:[],events:[],diary:[],album:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
+let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',roomId:'',uid:'',love:20,moodMe:'',moodPartner:'',word:'',view:'あなた',messages:[],events:[],diary:[],album:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},wallet:{coins:0,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:''},moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
 // Migration for data saved by earlier versions
 if(!S.futariTime)S.futariTime='21:00';
 if(!S.notif)S.notif={msg:true,daily:true,anni:true};
@@ -24,6 +24,8 @@ if(!S._sectionTs)S._sectionTs={};
 // 旧方式（相手のコードを入れる）からの移行：入れた相手コードを共有ルームIDにする
 if(!S.roomId&&S.linked&&S.linkedCode)S.roomId=String(S.linkedCode).trim().toLowerCase();
 if(typeof S.uid!=='string')S.uid='';
+function ensureWallet(){if(!S.wallet||typeof S.wallet!=='object')S.wallet={coins:0,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:''};if(typeof S.wallet.coins!=='number')S.wallet.coins=0;if(typeof S.wallet.goal!=='number'||!S.wallet.goal)S.wallet.goal=1000;if(!S.wallet.goalName)S.wallet.goalName='デート基金';if(typeof S.wallet.earnedToday!=='number')S.wallet.earnedToday=0;if(typeof S.wallet.earnedDate!=='string')S.wallet.earnedDate='';}
+ensureWallet();
 
 // ---------- Firebase Firestore リアルタイム同期 ----------
 // 公開用のクライアント設定です（パスワードや秘密情報ではありません）。
@@ -74,6 +76,7 @@ const SECTIONS={
   annis:['annis'],
   pet:['pet'],
   settings:['qDate'],
+  money:['wallet'],
 };
 const LOCAL_ONLY=['album','notif','notifLog','unreadChat','lastDailyNotified','lastAnniNotified','view','_sectionTs','code','linkedCode','roomId','uid'];
 let syncUnsub=null, syncTimer=null, lastPushed=null, applyingRemote=false, syncStarted=false;
@@ -361,18 +364,18 @@ $('authLogout').onclick=async()=>{if(!auth)return;try{await auth.signOut();stopS
 // export/import
 $('exportData').onclick=()=>{const t=JSON.stringify(S);if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>$('ioMsg').textContent='共有データをコピーしました。相手に送ってね');else $('ioMsg').textContent=t};
 $('downloadData').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='couple-data.json';a.click()};
-$('importData').onclick=()=>{try{const d=JSON.parse($('importText').value.trim());if(!d||typeof d!=='object')throw 0;S=d;if(!S.code)S.code=makeCode();if(!S.roomId&&S.linked&&S.linkedCode)S.roomId=String(S.linkedCode).trim().toLowerCase();save();$('ioMsg').textContent='読み込みました💕 ふたりのデータがそろいました'}catch(e){$('ioMsg').textContent='読み込めませんでした。コピーしたテキストが正しいか確認してね'}};
+$('importData').onclick=()=>{try{const d=JSON.parse($('importText').value.trim());if(!d||typeof d!=='object')throw 0;S=d;ensureWallet();if(!S.code)S.code=makeCode();if(!S.roomId&&S.linked&&S.linkedCode)S.roomId=String(S.linkedCode).trim().toLowerCase();save();$('ioMsg').textContent='読み込みました💕 ふたりのデータがそろいました'}catch(e){$('ioMsg').textContent='読み込めませんでした。コピーしたテキストが正しいか確認してね'}};
 // sample / reset
-$('sampleData').onclick=()=>{S.myName='あなた';S.partnerName='パートナー';S.anniv='2025-11-30';S.roomId=S.roomId||makeCode().toLowerCase();S.myBirth='2000-04-01';S.partnerBirth='2000-05-02';S.linked=true;S.love=42;S.word='今日もありがとう、大好きだよ';S.messages=[{id:uid(),who:'partner',text:'おはよう☀️ 今日はデート楽しみだね',date:todayStr()},{id:uid(),who:'me',text:'おはよう！楽しみ💕',date:todayStr()}];S.events=[{id:uid(),date:todayStr(),title:'カフェデート',kind:'デート'}];S.diary=[{id:uid(),date:todayStr(),title:'はじめてのカフェ',mood:'😊 楽しかった',body:'ふたりでケーキを食べた。とても幸せだった。'}];S.todos=[{id:uid(),text:'牛乳を買う',who:'あなた',done:false}];S.bucket=[{id:uid(),text:'海に行きたい',done:false}];S.annis=[{id:uid(),name:'付き合った日',date:'2025-11-30'}];save();alert('サンプルを入れました')};
+$('sampleData').onclick=()=>{S.myName='あなた';S.partnerName='パートナー';S.anniv='2025-11-30';S.roomId=S.roomId||makeCode().toLowerCase();S.myBirth='2000-04-01';S.partnerBirth='2000-05-02';S.linked=true;S.love=42;S.wallet={coins:150,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:todayStr()};S.word='今日もありがとう、大好きだよ';S.messages=[{id:uid(),who:'partner',text:'おはよう☀️ 今日はデート楽しみだね',date:todayStr()},{id:uid(),who:'me',text:'おはよう！楽しみ💕',date:todayStr()}];S.events=[{id:uid(),date:todayStr(),title:'カフェデート',kind:'デート'}];S.diary=[{id:uid(),date:todayStr(),title:'はじめてのカフェ',mood:'😊 楽しかった',body:'ふたりでケーキを食べた。とても幸せだった。'}];S.todos=[{id:uid(),text:'牛乳を買う',who:'あなた',done:false}];S.bucket=[{id:uid(),text:'海に行きたい',done:false}];S.annis=[{id:uid(),name:'付き合った日',date:'2025-11-30'}];save();alert('サンプルを入れました')};
 $('resetData').onclick=()=>{if(confirm('本当にすべてのデータを消しますか？')){localStorage.removeItem(KEY);location.reload()}};
 
 // ---------- Pet: もちたま (original) ----------
 const SHOP_ITEMS=[
- {id:'flower',name:'お花',cost:5,icon:'🌸'},
- {id:'star',name:'星',cost:8,icon:'⭐'},
- {id:'heart',name:'ハート',cost:10,icon:'💗'},
- {id:'tree',name:'木',cost:15,icon:'🌱'},
- {id:'rainbow',name:'にじ',cost:20,icon:'🌈'},
+ {id:'flower',name:'お花',cost:5,coins:50,icon:'🌸'},
+ {id:'star',name:'星',cost:8,coins:80,icon:'⭐'},
+ {id:'heart',name:'ハート',cost:10,coins:100,icon:'💗'},
+ {id:'tree',name:'木',cost:15,coins:150,icon:'🌱'},
+ {id:'rainbow',name:'にじ',cost:20,coins:200,icon:'🌈'},
 ];
 function petStage(xp){if(xp>=60)return'キラキラ';if(xp>=30)return'にっこり';if(xp>=10)return'もち';return'たまご'}
 function addPetXp(xp,pebbles){S.pet.xp+=xp;S.pet.pebbles+=pebbles}
@@ -384,9 +387,9 @@ function renderPet(){
   const mouth=$('petMouth');if(mouth)mouth.setAttribute('d',S.pet.xp>=30?'M50 64 Q60 74 70 64':'M52 66 Q60 73 68 66');
   const room=$('roomDecor');
   room.innerHTML=S.pet.decor.map(id=>{const it=SHOP_ITEMS.find(x=>x.id===id);return it?'<span title="'+it.name+'">'+it.icon+'</span>':''}).join('')||'<span class="muted">まだ何もないよ。小石でかざろう。</span>';
-  $('petShop').innerHTML=SHOP_ITEMS.map(it=>{const owned=S.pet.decor.includes(it.id);return '<button class="'+(owned?'secondary':'')+'" onclick="buyDecor(\''+it.id+'\')">'+it.icon+' '+it.name+'（小石'+it.cost+'）'+(owned?'・もちもの':'')+'</button>'}).join('');
+  $('petShop').innerHTML=SHOP_ITEMS.map(it=>{const owned=S.pet.decor.includes(it.id);return '<button class="'+(owned?'secondary':'')+'" onclick="buyDecor(\''+it.id+'\')">'+it.icon+' '+it.name+'（小石'+it.cost+' / コイン'+it.coins+'）'+(owned?'・もちもの':'')+'</button>'}).join('');
 }
-window.buyDecor=id=>{const it=SHOP_ITEMS.find(x=>x.id===id);if(!it)return;if(S.pet.decor.includes(id)){S.pet.decor=S.pet.decor.filter(x=>x!==id);save();return}if(S.pet.pebbles<it.cost){alert('小石が足りないよ。質問に答えたり、日記を書くとたまるよ');return}S.pet.pebbles-=it.cost;S.pet.decor.push(id);save();showToast(it.name+'をかざったよ')};
+window.buyDecor=id=>{const it=SHOP_ITEMS.find(x=>x.id===id);if(!it)return;if(S.pet.decor.includes(id)){S.pet.decor=S.pet.decor.filter(x=>x!==id);save();return}ensureWallet();if((S.wallet.coins||0)>=it.coins){S.wallet.coins-=it.coins}else if(S.pet.pebbles>=it.cost){S.pet.pebbles-=it.cost}else{alert('小石もコインも足りないよ。ミニゲームでコインをためたり、質問に答えたり、日記を書くとたまるよ');return}S.pet.decor.push(id);save();showToast(it.name+'をかざったよ')};
 // ---------- Emotion tracker (this month) ----------
 function renderMoodChart(){
   const el=$('moodChart');if(!el)return;
@@ -397,6 +400,131 @@ function renderMoodChart(){
   const max=Math.max(1,...Object.values(counts));
   el.innerHTML=labels.map(l=>'<div class="mood-bar"><span class="lbl">'+l+'</span><div class="bar"><div style="width:'+Math.round(counts[l]/max*100)+'%"></div></div><span class="cnt">'+counts[l]+'</span></div>').join('');
 }
+// ---------- おさいふ（ふたり共有のコイン・仮想マネー） ----------
+// コインはアプリ内だけの仮想マネーです。ほんとうのお金ではありません。
+const DAILY_COIN_CAP=200;
+function walletDailyReset(){ensureWallet();const t=todayStr();if(S.wallet.earnedDate!==t){S.wallet.earnedDate=t;S.wallet.earnedToday=0;saveLocal()}}
+function capRemaining(){walletDailyReset();return Math.max(0,DAILY_COIN_CAP-(S.wallet.earnedToday||0))}
+function awardCoins(amount){ // ゲームでもらう分（1日の上限つき）。実際に増えた分を返す
+  walletDailyReset();
+  const got=Math.max(0,Math.min(Math.max(0,Math.round(amount)),capRemaining()));
+  if(got>0){S.wallet.coins+=got;S.wallet.earnedToday+=got;}
+  return got;
+}
+function claimCoins(amount,btn,resultEl){
+  const got=awardCoins(amount);save();
+  if(resultEl)resultEl.textContent=got>0?('🪙 '+got+'コインを受け取ったよ！'):('今日の上限（200コイン）に達したよ。明日また遊んでね');
+  if(btn)btn.classList.add('hidden');
+  showToast(got>0?got+'コインを受け取ったよ！':'今日はもうコインがもらえないよ');
+}
+function renderWallet(){
+  walletDailyReset();const w=S.wallet;
+  if($('walletCoins'))$('walletCoins').textContent=w.coins+' コイン';
+  if($('walletToday'))$('walletToday').textContent=w.earnedToday;
+  if($('capRemain'))$('capRemain').textContent=capRemaining();
+  const goal=Math.max(1,w.goal||1000);
+  if($('goalBar'))$('goalBar').style.width=Math.min(100,Math.round(w.coins/goal*100))+'%';
+  if($('goalNameText'))$('goalNameText').textContent=w.goalName||'デート基金';
+  if($('goalRemain'))$('goalRemain').textContent=Math.max(0,goal-w.coins);
+  if($('goalNameInput')&&document.activeElement!==$('goalNameInput'))$('goalNameInput').value=w.goalName||'';
+  if($('goalAmountInput')&&document.activeElement!==$('goalAmountInput'))$('goalAmountInput').value=goal;
+}
+$('saveGoal').onclick=()=>{ensureWallet();const n=$('goalNameInput').value.trim();const g=parseInt($('goalAmountInput').value,10);if(n)S.wallet.goalName=n;if(g&&g>0)S.wallet.goal=Math.min(100000,g);save();$('goalMsg').textContent='目標を保存したよ';showToast('貯金の目標を保存したよ')};
+
+// ---------- ミニゲーム ----------
+// 1. もちタップ（15秒）：1タップ＝1コイン
+let tap={active:false,score:0,left:15,iv:null};
+$('tapStart').onclick=()=>{if(tap.active)return;tap.active=true;tap.score=0;tap.left=15;$('tapScore').textContent='0';$('tapTime').textContent='15';$('tapResult').textContent='';$('tapClaim').classList.add('hidden');$('tapBtn').disabled=false;$('tapStart').disabled=true;
+  tap.iv=setInterval(()=>{tap.left--;if(tap.left<=0){endTap()}else $('tapTime').textContent=tap.left},1000)};
+function endTap(){clearInterval(tap.iv);tap.active=false;$('tapBtn').disabled=true;$('tapStart').disabled=false;$('tapTime').textContent='0';$('tapResult').textContent='結果：'+tap.score+'タップ！ '+tap.score+'コインがもらえるよ';$('tapClaim').classList.remove('hidden');$('tapClaim').dataset.coins=tap.score}
+$('tapBtn').onclick=()=>{if(!tap.active)return;tap.score++;$('tapScore').textContent=tap.score};
+$('tapClaim').onclick=e=>{claimCoins(parseInt(e.target.dataset.coins||'0',10),$('tapClaim'),$('tapResult'))};
+
+// 2. もちキャッチ（30秒）：もち＝+3、石＝-5
+const CATCH_W=300,CATCH_H=320;
+let catchG={active:false,score:0,left:30,items:[],basketX:150,iv:null,raf:0,lastSpawn:0,lastTs:0};
+const catchCanvas=$('catchCanvas'),cctx=catchCanvas.getContext('2d');
+function spawnCatchItem(){const kind=Math.random()<0.25?'stone':'mochi';catchG.items.push({x:20+Math.random()*(CATCH_W-40),y:-16,vy:0.10+Math.random()*0.06,kind,pink:Math.random()<0.5,r:15})}
+function drawCatch(){
+  cctx.clearRect(0,0,CATCH_W,CATCH_H);
+  for(const it of catchG.items){
+    if(it.kind==='mochi'){
+      cctx.beginPath();cctx.arc(it.x,it.y,it.r,0,Math.PI*2);cctx.fillStyle=it.pink?'#ffb7d1':'#fff8e7';cctx.fill();cctx.strokeStyle='#f2c9a0';cctx.lineWidth=2;cctx.stroke();
+      cctx.fillStyle='#4a2c35';cctx.beginPath();cctx.arc(it.x-5,it.y-2,2.4,0,Math.PI*2);cctx.arc(it.x+5,it.y-2,2.4,0,Math.PI*2);cctx.fill();
+      cctx.strokeStyle='#4a2c35';cctx.lineWidth=1.6;cctx.beginPath();cctx.arc(it.x,it.y+3,4,0.15*Math.PI,0.85*Math.PI);cctx.stroke();
+    }else{
+      cctx.beginPath();cctx.arc(it.x,it.y,it.r,0,Math.PI*2);cctx.fillStyle='#9aa0a6';cctx.fill();cctx.strokeStyle='#6b7178';cctx.lineWidth=2;cctx.stroke();
+      cctx.strokeStyle='#6b7178';cctx.lineWidth=1.6;cctx.beginPath();cctx.moveTo(it.x-7,it.y-4);cctx.lineTo(it.x+2,it.y+2);cctx.lineTo(it.x+7,it.y-5);cctx.stroke();
+    }
+  }
+  // basket
+  cctx.fillStyle='#ff8fab';
+  if(cctx.roundRect){cctx.beginPath();cctx.roundRect(catchG.basketX-45,CATCH_H-30,90,22,8);cctx.fill()}
+  else cctx.fillRect(catchG.basketX-45,CATCH_H-30,90,22);
+  cctx.fillStyle='#ff5d8f';cctx.fillRect(catchG.basketX-45,CATCH_H-30,90,6);
+}
+function catchLoop(ts){
+  if(!catchG.active)return;
+  const dt=ts-(catchG.lastTs||ts);catchG.lastTs=ts;
+  if(ts-catchG.lastSpawn>650){catchG.lastSpawn=ts;spawnCatchItem()}
+  for(const it of catchG.items)it.y+=it.vy*dt;
+  catchG.items=catchG.items.filter(it=>{
+    if(it.y>=CATCH_H-46&&Math.abs(it.x-catchG.basketX)<48){
+      catchG.score+=it.kind==='mochi'?3:-5;
+      $('catchScore').textContent=catchG.score;
+      return false;
+    }
+    return it.y<CATCH_H+24;
+  });
+  drawCatch();
+  catchG.raf=requestAnimationFrame(catchLoop);
+}
+function catchMove(clientX){const r=catchCanvas.getBoundingClientRect();catchG.basketX=Math.max(45,Math.min(CATCH_W-45,(clientX-r.left)*(CATCH_W/r.width)))}
+catchCanvas.addEventListener('pointermove',e=>{if(catchG.active)catchMove(e.clientX)});
+catchCanvas.addEventListener('pointerdown',e=>{if(catchG.active)catchMove(e.clientX)});
+window.addEventListener('keydown',e=>{if(!catchG.active)return;if(e.key==='ArrowLeft')catchG.basketX=Math.max(45,catchG.basketX-22);if(e.key==='ArrowRight')catchG.basketX=Math.min(CATCH_W-45,catchG.basketX+22)});
+$('catchStart').onclick=()=>{if(catchG.active)return;catchG.active=true;catchG.score=0;catchG.left=30;catchG.items=[];catchG.basketX=150;catchG.lastSpawn=0;catchG.lastTs=0;$('catchScore').textContent='0';$('catchTime').textContent='30';$('catchResult').textContent='';$('catchClaim').classList.add('hidden');$('catchStart').disabled=true;drawCatch();
+  catchG.raf=requestAnimationFrame(catchLoop);
+  catchG.iv=setInterval(()=>{catchG.left--;if(catchG.left<=0){endCatch()}else $('catchTime').textContent=catchG.left},1000)};
+function endCatch(){clearInterval(catchG.iv);cancelAnimationFrame(catchG.raf);catchG.active=false;$('catchStart').disabled=false;$('catchTime').textContent='0';const coins=Math.max(0,catchG.score);$('catchResult').textContent='結果：スコア '+catchG.score+'！ '+coins+'コインがもらえるよ';$('catchClaim').classList.remove('hidden');$('catchClaim').dataset.coins=coins}
+$('catchClaim').onclick=e=>{claimCoins(parseInt(e.target.dataset.coins||'0',10),$('catchClaim'),$('catchResult'))};
+drawCatch();
+
+// 3. ふたりクイズ（10問）：1問正解＝10コイン
+const MONEY_QUIZ=[
+ {q:'「永遠」を英語でいうと？',c:['Forever','Eternity','Always','Infinity'],a:1},
+ {q:'バレンタインデーは何月何日？',c:['1月14日','2月14日','3月14日','12月25日'],a:1},
+ {q:'1年は何日？',c:['364日','365日','366日','360日'],a:1},
+ {q:'もちたまの好物は？',c:['おもち','ラーメン','ケーキ','サラダ'],a:0},
+ {q:'ふたりタイムのいつもの時間は？',c:['20:00','21:00','22:00','19:00'],a:1},
+ {q:'虹は何色ある？',c:['5色','6色','7色','8色'],a:2},
+ {q:'1週間は何日？',c:['5日','6日','7日','8日'],a:2},
+ {q:'ハートの形は左右対称？',c:['はい','いいえ','たまに','わからない'],a:0},
+ {q:'このカップルアプリの名前は？',c:['ふたり∞','Eternity','もちたま','Forever'],a:1},
+ {q:'ふたりで過ごすと増えるものは？',c:['思い出','宿題','洗濯物','請求書'],a:0},
+];
+let quiz={active:false,idx:0,correct:0,answered:false};
+function showQuizQ(){
+  const q=MONEY_QUIZ[quiz.idx];
+  $('quizQ').textContent='第'+(quiz.idx+1)+'問：'+q.q;
+  $('quizChoices').innerHTML=q.c.map((ch,i)=>'<button class="quiz-choice" onclick="answerQuiz('+i+')">'+ch+'</button>').join('');
+  $('quizFeedback').textContent='';quiz.answered=false;
+}
+window.answerQuiz=i=>{
+  if(!quiz.active||quiz.answered)return;quiz.answered=true;
+  const q=MONEY_QUIZ[quiz.idx];
+  const btns=document.querySelectorAll('#quizChoices .quiz-choice');
+  btns.forEach((b,j)=>{b.disabled=true;if(j===q.a)b.classList.add('correct');else if(j===i)b.classList.add('wrong')});
+  if(i===q.a){quiz.correct++;$('quizFeedback').textContent='正解！ +10コイン'}else{$('quizFeedback').textContent='ざんねん。正解は「'+q.c[q.a]+'」だよ'}
+  setTimeout(()=>{
+    quiz.idx++;
+    if(quiz.idx>=MONEY_QUIZ.length){endQuiz()}else showQuizQ();
+  },900);
+};
+function endQuiz(){quiz.active=false;$('quizStart').disabled=false;const coins=quiz.correct*10;$('quizQ').textContent='おつかれさま！';$('quizChoices').innerHTML='';$('quizFeedback').textContent='';$('quizResult').textContent='結果：'+quiz.correct+'/10問正解！ '+coins+'コインがもらえるよ';$('quizClaim').classList.remove('hidden');$('quizClaim').dataset.coins=coins}
+$('quizStart').onclick=()=>{if(quiz.active)return;quiz.active=true;quiz.idx=0;quiz.correct=0;$('quizResult').textContent='';$('quizClaim').classList.add('hidden');$('quizStart').disabled=true;showQuizQ()};
+$('quizClaim').onclick=e=>{claimCoins(parseInt(e.target.dataset.coins||'0',10),$('quizClaim'),$('quizResult'))};
+
 // ---------- Notifications (local, browser-only) ----------
 function showToast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3000)}
 function renderBadge(){const b=$('chatBadge');if(!b)return;const n=S.unreadChat||0;b.textContent=n;b.classList.toggle('hidden',n<=0)}
@@ -441,7 +569,7 @@ function checkReminders(){
     saveLocal();
   }
 }
-function renderAll(){renderHome();renderChat();renderCal();renderDiary();renderAlbum();renderTodos();renderQ();renderLetters();renderAnnis();renderIdeas();renderPet();renderMoodChart();renderNotifCenter();renderBadge();renderProfileSettings();updateAuthUI()}
+function renderAll(){renderHome();renderChat();renderCal();renderDiary();renderAlbum();renderTodos();renderQ();renderLetters();renderAnnis();renderIdeas();renderPet();renderWallet();renderMoodChart();renderNotifCenter();renderBadge();renderProfileSettings();updateAuthUI()}
 $('diaryDate').value=todayStr();$('evDate').value=todayStr();
 if($('notifPerm'))$('notifPerm').onclick=()=>{if(!('Notification' in window)){alert('このブラウザは通知に対応していません');return}Notification.requestPermission().then(p=>{renderNotifCenter();if(p==='granted')showToast('通知をオンにしたよ');else showToast('通知が許可されなかったよ')})};
 if($('notifMsg'))$('notifMsg').onchange=e=>{S.notif.msg=e.target.checked;saveLocal()};
