@@ -1,4 +1,4 @@
-// ふたり∞ 管理画面 — 管理者専用（読み取り専用・削除のみ）。
+// Eternity 管理画面 — 管理者専用（読み取り専用・削除のみ）。
 // 管理者は r3815027@gmail.com のみ。それ以外はデータを見せない。
 const ADMIN_EMAIL = 'r3815027@gmail.com';
 const $ = id => document.getElementById(id);
