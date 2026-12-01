@@ -31,6 +31,26 @@ ensureWallet();
 function ensureBest(){if(!S.bestScores||typeof S.bestScores!=='object')S.bestScores={tap:0,catch:0,quiz:0,memory:0};['tap','catch','quiz','memory'].forEach(k=>{if(typeof S.bestScores[k]!=='number')S.bestScores[k]=0})}
 ensureBest();
 if(typeof S.soundOn!=='boolean')S.soundOn=true;
+// 状態の型を整える（古い保存データ・読み込んだデータ・相手のデータで形が崩れていても落ちないように）
+function normalizeState(){
+  const arr=v=>Array.isArray(v)?v:[];
+  const obj=v=>(v&&typeof v==='object'&&!Array.isArray(v))?v:{};
+  const str=v=>typeof v==='string'?v:'';
+  S.messages=arr(S.messages).filter(m=>m&&typeof m==='object');
+  S.events=arr(S.events);S.diary=arr(S.diary);S.album=arr(S.album);S.todos=arr(S.todos);S.bucket=arr(S.bucket);
+  S.answers=arr(S.answers);S.letters=arr(S.letters);S.annis=arr(S.annis);S.moodLog=arr(S.moodLog);S.notifLog=arr(S.notifLog);
+  S.pet=obj(S.pet);if(typeof S.pet.xp!=='number')S.pet.xp=0;if(typeof S.pet.pebbles!=='number')S.pet.pebbles=0;S.pet.decor=arr(S.pet.decor);
+  S.notif=obj(S.notif);S.pushSubs=obj(S.pushSubs);S.members=obj(S.members);S._sectionTs=obj(S._sectionTs);S.lastRead=obj(S.lastRead);
+  for(const k in S.members){const m=S.members[k];if(!m||typeof m!=='object'||Array.isArray(m)){delete S.members[k];continue}S.members[k]={email:typeof m.email==='string'?m.email:'',name:typeof m.name==='string'?m.name:'',lastSeen:typeof m.lastSeen==='number'?m.lastSeen:0}}
+  for(const k in S.lastRead){if(typeof S.lastRead[k]!=='string')delete S.lastRead[k]}
+  ['myName','partnerName','anniv','myBirth','partnerBirth','word','moodMe','moodPartner','code','linkedCode','roomId','uid','qDate','lastDailyNotified','lastAnniNotified'].forEach(k=>{S[k]=str(S[k])});
+  if(S.view!=='あなた'&&S.view!=='パートナー')S.view='あなた';
+  if(typeof S.qIndex!=='number')S.qIndex=0;
+  if(typeof S.unreadChat!=='number')S.unreadChat=0;
+  if(typeof S.linked!=='boolean')S.linked=!!S.linked;
+  ensureWallet();ensureBest();
+}
+normalizeState();
 
 // ---------- Firebase Firestore リアルタイム同期 ----------
 // 公開用のクライアント設定です（パスワードや秘密情報ではありません）。
@@ -167,6 +187,7 @@ const OWNER_EMAIL='r3815027@gmail.com';
 let appConfig={maintenance:false,message:''};
 let banConfig={uids:[],rooms:[]};
 let configUnsubs=[];
+let configRetryTimer=null;
 let remoteQ=null; // 管理画面で保存された質問リスト {list, todayOverride}
 const QCACHE_KEY='eternity-qcache-v1';
 try{const _qc=JSON.parse(localStorage.getItem(QCACHE_KEY));if(_qc&&typeof _qc==='object')remoteQ=_qc}catch(e){}
@@ -209,7 +230,7 @@ function stopConfigListeners(){configUnsubs.forEach(u=>{try{u()}catch(e){}});con
 function startConfigListeners(){
   if(!firebaseReady||!db)return;
   stopConfigListeners();
-  const onErr=e=>console.warn('config listener',e);
+  const onErr=e=>{console.warn('config listener',e);if(configRetryTimer)return;configRetryTimer=setTimeout(()=>{configRetryTimer=null;startConfigListeners()},10000)};
   configUnsubs.push(db.collection('config').doc('app').onSnapshot(snap=>{
     const d=snap.exists?snap.data():{};
     appConfig={maintenance:!!(d&&d.maintenance),message:(d&&d.message)||''};
@@ -217,7 +238,7 @@ function startConfigListeners(){
   },onErr));
   configUnsubs.push(db.collection('config').doc('bans').onSnapshot(snap=>{
     const d=snap.exists?snap.data():{};
-    banConfig={uids:Array.isArray(d&&d.uids)?d.uids:[],rooms:Array.isArray(d&&d.rooms)?d.rooms:[]};
+    banConfig={uids:Array.isArray(d&&d.uids)?d.uids.filter(x=>typeof x==='string'):[],rooms:Array.isArray(d&&d.rooms)?d.rooms.filter(x=>typeof x==='string').map(x=>x.toLowerCase()):[]};
     applyAccessState();
   },onErr));
   configUnsubs.push(db.collection('config').doc('questions').onSnapshot(snap=>{
@@ -229,19 +250,21 @@ function startConfigListeners(){
   },onErr));
 }
 // members：管理画面がユーザーを特定できるよう、自分の記録を残す
-function ensureMembers(){if(!S.members||typeof S.members!=='object')S.members={}}
+function ensureMembers(){if(!S.members||typeof S.members!=='object'||Array.isArray(S.members))S.members={}}
 function touchMember(){
   ensureMembers();
   if(!auth||!auth.currentUser||!S.uid)return;
   S.members[S.uid]={email:auth.currentUser.email||'',name:S.myName||'',lastSeen:Date.now()};
 }
 function mergeMembers(remote){
-  if(!remote||typeof remote!=='object')return false;
+  if(!remote||typeof remote!=='object'||Array.isArray(remote))return false;
   ensureMembers();let changed=false;
   for(const k in remote){
-    const r=remote[k];if(!r||typeof r!=='object')continue;
+    const r=remote[k];if(!r||typeof r!=='object'||Array.isArray(r))continue;
     const l=S.members[k];
-    if(!l||(r.lastSeen||0)>(l.lastSeen||0)){S.members[k]={email:r.email||'',name:r.name||'',lastSeen:r.lastSeen||0};changed=true}
+    const rSeen=typeof r.lastSeen==='number'?r.lastSeen:0;
+    const lSeen=(l&&typeof l.lastSeen==='number')?l.lastSeen:0;
+    if(!l||rSeen>lSeen){S.members[k]={email:typeof r.email==='string'?r.email:'',name:typeof r.name==='string'?r.name:'',lastSeen:rSeen};changed=true}
   }
   return changed;
 }
@@ -249,7 +272,7 @@ function mergeMembers(remote){
 const SECTIONS={
   profile:['myName','partnerName','anniv','myBirth','partnerBirth','pushSubs','members'], // code/linkedCode/roomIdは同期しない（端末ごとのローカル情報）。pushSubsは {uid: Push購読情報} で、相手の端末へプッシュを送るのに使う。membersは {uid:{email,name,lastSeen}} で管理画面がユーザーを特定するのに使う
   home:['moodMe','moodPartner','word','moodLog'],
-  chat:['messages'],
+  chat:['messages','lastRead'],
   calendar:['events'],
   diary:['diary'],
   todos:['todos','bucket'],
@@ -267,10 +290,26 @@ function sectionSnapshot(){
   for(const sec in SECTIONS){out[sec]={};SECTIONS[sec].forEach(f=>{out[sec][f]=S[f]===undefined?null:S[f]})}
   return out;
 }
+// Firestoreは undefined を含むデータを丸ごと拒否する（入れ子の深い所でも）。
+// 送信前に再帰的に undefined→null へ置き換え、部屋が読み込めなくなる事故を防ぐ。
+function sanitizeForFirestore(v){
+  if(v===undefined)return null;
+  if(v===null||typeof v==='string'||typeof v==='boolean')return v;
+  if(typeof v==='number')return Number.isFinite(v)?v:null;
+  if(Array.isArray(v))return v.map(sanitizeForFirestore);
+  if(typeof v==='object'){const o={};for(const k in v){o[k]=sanitizeForFirestore(v[k])}return o}
+  return null;
+}
+function syncErrorText(e){const c=(e&&e.code)||'';return '同期エラー'+(c?'：'+c:'（また試します）')}
+let syncRetryTimer=null;
+function scheduleSyncRetry(){
+  if(syncRetryTimer)return;
+  syncRetryTimer=setTimeout(()=>{syncRetryTimer=null;if(S.linked&&auth&&auth.currentUser&&!isBanned()){if(syncStarted)pushToFirestore().catch(()=>{});else startSync()}},8000);
+}
 function buildSyncPayload(){
   const p={_sectionTs:{...S._sectionTs},updatedAt:Date.now()};
   for(const sec in SECTIONS)SECTIONS[sec].forEach(f=>{p[f]=S[f]===undefined?null:S[f]});
-  return p;
+  return sanitizeForFirestore(p);
 }
 function getRoomId(){
   // 共有ルームは1つだけ。つくる側が作った6文字コード（S.roomId）がそのまま部屋の名前。
@@ -294,29 +333,56 @@ function scheduleSync(){
   if(!firebaseReady||!db||!S.linked||!syncStarted)return;
   if(!auth||!auth.currentUser)return; // ログインしていないと同期しない
   clearTimeout(syncTimer);
-  syncTimer=setTimeout(()=>{pushToFirestore().catch(e=>{console.warn('sync push failed',e);setSyncStatus('同期エラー（また試します）')})},800);
+  syncTimer=setTimeout(()=>{pushToFirestore().catch(e=>{console.warn('sync push failed',e);setSyncStatus(syncErrorText(e));scheduleSyncRetry()})},800);
 }
 async function pushToFirestore(){
   if(!firebaseReady||!db||!S.linked||applyingRemote)return;
   if(!auth||!auth.currentUser)return; // ログイン必須
   if(isBanned())return; // BAN中は同期しない
+  if(appConfig.maintenance&&!isOwner())return; // メンテナンス中は同期しない（管理者は除く）
   const room=getRoomId();if(!room)return;
   setSyncStatus('同期中…');
   const snap=markChangedSections();
-  await db.collection('couples').doc(room).set(buildSyncPayload(),{merge:true});
+  try{
+    await db.collection('couples').doc(room).set(buildSyncPayload(),{merge:true});
+  }catch(e){
+    console.warn('sync push failed',e);
+    setSyncStatus(syncErrorText(e));scheduleSyncRetry();
+    throw e;
+  }
   lastPushed=snap;saveLocal();
   setSyncStatus('同期済み ✓');
+}
+const SECTION_TYPES={messages:'array',events:'array',diary:'array',todos:'array',bucket:'array',answers:'array',letters:'array',annis:'array',moodLog:'array',pet:'object',wallet:'object',bestScores:'object',pushSubs:'object',members:'object',lastRead:'object'};
+function mergeLastRead(remote){
+  if(!remote||typeof remote!=='object'||Array.isArray(remote))return;
+  if(!S.lastRead||typeof S.lastRead!=='object')S.lastRead={};
+  const idx=id=>{const i=(S.messages||[]).findIndex(m=>m.id===id);return i<0?-1:i};
+  for(const k in remote){
+    const v=remote[k];if(typeof v!=='string')continue;
+    if(!(k in S.lastRead)||idx(v)>=idx(S.lastRead[k]))S.lastRead[k]=v;
+  }
 }
 function applyRemoteSection(sec,data){
   SECTIONS[sec].forEach(f=>{
     if(data[f]===undefined)return;
-    if(f==='members'){mergeMembers(data[f])}
-    else if(f==='pushSubs'&&data[f]&&typeof data[f]==='object'){
+    const v=data[f];
+    if(f==='members'){mergeMembers(v);return}
+    if(f==='lastRead'){mergeLastRead(v);return}
+    if(f==='pushSubs'){
       // pushSubsは {uid: Push購読情報} の共有オブジェクト。相手の分を取り込みつつ、自分の分は自分の端末の値を正とする
-      const mine=(S.uid&&S.pushSubs)?S.pushSubs[S.uid]:undefined;
-      S.pushSubs={...data[f]};
-      if(mine)S.pushSubs[S.uid]=mine;
-    }else S[f]=data[f];
+      if(v&&typeof v==='object'&&!Array.isArray(v)){
+        const mine=(S.uid&&S.pushSubs)?S.pushSubs[S.uid]:undefined;
+        S.pushSubs={...v};
+        if(mine)S.pushSubs[S.uid]=mine;
+      }
+      return;
+    }
+    // 壊れた相手データで画面が落ちないよう、型が合わない値は取り込まない
+    const t=SECTION_TYPES[f];
+    if(t==='array'&&!Array.isArray(v))return;
+    if(t==='object'&&(typeof v!=='object'||v===null||Array.isArray(v)))return;
+    S[f]=v;
   });
 }
 function startSync(){
@@ -329,36 +395,14 @@ function startSync(){
   stopSync();
   setSyncStatus('同期中…');
   const ref=db.collection('couples').doc(room);
-  ref.get().then(async snap=>{
-    if(!snap.exists){
-      // 初回：この端末のデータを部屋に作る
-      const s=sectionSnapshot();const now=Date.now();
-      for(const sec in s)S._sectionTs[sec]=now;
-      await ref.set(buildSyncPayload(),{merge:true});
-      lastPushed=s;saveLocal();setSyncStatus('同期済み ✓');
-    }else{
-      const data=snap.data()||{};const remoteTs=data._sectionTs||{};let applied=false;
-      if(data.members)mergeMembers(data.members); // membersは時刻に関わらず常にマージする（相手の記録を消さないため）
-      const oldMsgIds=new Set((S.messages||[]).map(m=>m.id));
-      for(const sec in SECTIONS){
-        if((remoteTs[sec]||0)>(S._sectionTs[sec]||0)){applyRemoteSection(sec,data);S._sectionTs[sec]=remoteTs[sec];applied=true}
-      }
-      if(applied){
-        // 相手からの新しいメッセージがあれば通知する
-        const newPartner=(S.messages||[]).filter(m=>m.who==='partner'&&!oldMsgIds.has(m.id));
-        saveLocal();renderAll();
-        if(newPartner.length)onPartnerMessage(newPartner[newPartner.length-1].text);
-        showToast('相手のデータを読み込みました');
-      }
-      // マージ後の状態を送る（自分が新しいセクションも含めて送るため、lastPushedをリセットして全セクションを送る）
-      lastPushed=null;
-      await pushToFirestore().catch(()=>{});
-      setSyncStatus('同期済み ✓');
-    }
+  const attachListener=()=>{
     syncStarted=true;
     syncUnsub=ref.onSnapshot(docSnap=>{
-      if(!docSnap.exists||applyingRemote)return;
-      const data=docSnap.data()||{};const remoteTs=data._sectionTs||{};let applied=false;
+      if(applyingRemote)return;
+      if(!docSnap.exists)return;
+      const data=docSnap.data()||{};
+      handleTypingData(data.typing); // 入力中表示はセクション同期とは別に軽く扱う
+      const remoteTs=data._sectionTs||{};let applied=false;
       if(data.members)mergeMembers(data.members);
       const oldMsgIds=new Set((S.messages||[]).map(m=>m.id));
       applyingRemote=true;
@@ -367,16 +411,54 @@ function startSync(){
           if((remoteTs[sec]||0)>(S._sectionTs[sec]||0)){applyRemoteSection(sec,data);S._sectionTs[sec]=remoteTs[sec];applied=true}
         }
         if(applied){
+          normalizeState();
           lastPushed=sectionSnapshot();
-          const newPartner=(S.messages||[]).filter(m=>m.who==='partner'&&!oldMsgIds.has(m.id));
+          const newPartner=(S.messages||[]).filter(m=>!oldMsgIds.has(m.id)&&!isMineMsg(m));
           saveLocal();renderAll();
-          if(newPartner.length)onPartnerMessage(newPartner[newPartner.length-1].text);
+          if(newPartner.length)onPartnerMessage(msgPreview(newPartner[newPartner.length-1]));
           else showToast('相手のデータが届きました');
           setSyncStatus('同期済み ✓');
+          maybeMarkRead();
         }
       }finally{applyingRemote=false}
-    },err=>{console.warn('sync listener error',err);setSyncStatus('同期エラー（また試します）')});
-  }).catch(e=>{console.warn('sync start failed',e);setSyncStatus('同期エラー（また試します）')});
+    },err=>{console.warn('sync listener error',err);setSyncStatus(syncErrorText(err));scheduleSyncRetry()});
+  };
+  ref.get().then(async snap=>{
+    if(!snap.exists){
+      // 初回：この端末のデータを部屋に作る
+      const s2=sectionSnapshot();const now=Date.now();
+      for(const sec in s2)S._sectionTs[sec]=now;
+      await ref.set(buildSyncPayload(),{merge:true});
+      lastPushed=s2;saveLocal();setSyncStatus('同期済み ✓');
+    }else{
+      const data=snap.data()||{};const remoteTs=data._sectionTs||{};let applied=false;
+      handleTypingData(data.typing);
+      if(data.members)mergeMembers(data.members); // membersは時刻に関わらず常にマージする（相手の記録を消さないため）
+      const oldMsgIds=new Set((S.messages||[]).map(m=>m.id));
+      for(const sec in SECTIONS){
+        if((remoteTs[sec]||0)>(S._sectionTs[sec]||0)){applyRemoteSection(sec,data);S._sectionTs[sec]=remoteTs[sec];applied=true}
+      }
+      if(applied){
+        normalizeState();
+        // 相手からの新しいメッセージがあれば通知する
+        const newPartner=(S.messages||[]).filter(m=>!oldMsgIds.has(m.id)&&!isMineMsg(m));
+        saveLocal();renderAll();
+        if(newPartner.length)onPartnerMessage(msgPreview(newPartner[newPartner.length-1]));
+        showToast('相手のデータを読み込みました');
+      }
+      // マージ後の状態を送る（自分が新しいセクションも含めて送るため、lastPushedをリセットして全セクションを送る）
+      lastPushed=null;
+      await pushToFirestore().catch(()=>{});
+      setSyncStatus('同期済み ✓');
+    }
+    attachListener();
+  }).catch(e=>{
+    // 最初の読み込みに失敗してもリスナーは張る（あとで届く可能性がある）。エラーコードを表示して再試行する。
+    console.warn('sync start failed',e);
+    setSyncStatus(syncErrorText(e));
+    attachListener();
+    scheduleSyncRetry();
+  });
 }
 function stopSync(){
   if(syncUnsub){try{syncUnsub()}catch(e){}syncUnsub=null}
@@ -414,7 +496,6 @@ function applyInviteFromUrl(){
 }
 const QUESTIONS=['初めて会ったとき、相手の第一印象は？','相手の好きなところを3つ教えて','ふたりで行きたい場所はどこ？','理想の休日の過ごし方は？','相手に直してほしいことはある？','一番の思い出は？','相手の料理で一番好きなのは？','10年後、ふたりはどうなっていたい？','相手のどんなところにキュンとした？','最近、相手にありがとうと思ったことは？','ふたりのルールを作るなら何？','相手の誕生日にしたいことは？','一緒にやってみたい趣味は？','相手の寝顔を見たことはある？','けんかしたとき、どう仲直りしたい？','相手の笑顔が一番好きな瞬間は？','ふたりで挑戦したいことは？','相手のことを一番に思い出すものは？','デートで一番楽しかったのは？','相手にサプライズするなら何？','ふたりの記念日にしたいことは？','相手の意外な一面は？','一緒に住むならどんな家がいい？','相手の手料理、点数をつけるなら？','ふたりで見たい映画は？','相手の声で好きな言葉は？','最近のふたりのニュースは？','相手と過ごす一番幸せな時間は？','ふたりの将来の夢は？','相手に今伝えたいことは？','初めてのデート、覚えてる？','相手のどんなところを尊敬してる？','相手と初めて手を繋いだとき、どんな気持ちだった？','ふたりで一番笑った出来事は？','相手の好きな食べ物、全部言える？','雨の日デート、どこに行きたい？','相手に似合うと思う色は？','ふたりで作りたい料理は？','相手の口癖、真似できる？','理想の朝ごはんはどんな感じ？','相手と行くなら、海と山どっち？','ふたりのテーマソングを決めるなら何？','相手の優しさに感動した瞬間は？','いつかふたりで飼いたいペットは？','相手の写真で一番好きなのはどれ？','ふたりで行きたい海外旅行先は？','相手に内緒で準備したいプレゼントは？','寝る前に相手に言いたい一言は？','ふたりで挑戦したいスポーツは？','相手の笑い声、どんな感じ？','思い出の場所にまた行くならどこ？','相手と一緒に見たい景色は？','ふたりの記念日プレゼント、理想は？','相手の好きな季節は？','一緒にカラオケで歌いたい曲は？','相手に甘えたいときはどんなとき？','ふたりで作るなら、どんなお弁当？','相手の頑張ってるところ、知ってる？','100年後も一緒にいたい理由は？','ふたりで見たい星空はどこで？','相手の手、どんな感触？','最近ふたりでハマってることは？','相手にありがとうを100回言うなら、最初は何？','ふたりの「いつもの場所」はどこ？'];
 const IDEAS={ '☕ カフェ':['おしゃれなカフェでケーキを食べる','カフェで読書デート','カフェ巡りスタンプラリー'], '🎬 映画':['話題の映画を観る','おうち映画館（ポップコーン付き）','昔の名作を観る'], '🌿 おでかけ':['公園でピクニック','水族館に行く','夜景を見に行く'], '🏠 おうちデート':['一緒に料理を作る','ボードゲームをする','お互いの好きな曲をかけ合う'], '✈️ 旅行':['日帰り温泉','海に行く','紅葉を見に行く'], '🎨 体験':['陶芸体験','写真を撮りに行く','パン作り体験'] };
-const STAMPS=['❤️','😍','🥰','😘','🎉','👍','😂','💐'];
 function daysBetween(a,b){return Math.floor((new Date(b)-new Date(a))/86400000)}
 function nextOccur(dateStr){if(!dateStr)return null;const now=new Date();const d=new Date(dateStr);let n=new Date(now.getFullYear(),d.getMonth(),d.getDate());if(n<new Date(now.toDateString()))n.setFullYear(n.getFullYear()+1);return n}
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
@@ -423,7 +504,7 @@ function switchPage(name){
   document.querySelectorAll('.bottomnav button').forEach(x=>x.classList.toggle('active',x.dataset.page===name));
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   const pg=$('page-'+name);if(pg)pg.classList.add('active');
-  if(name==='chat'){S.unreadChat=0;saveLocal();renderBadge()}
+  if(name==='chat'){S.unreadChat=0;saveLocal();renderBadge();forceScrollChat=true;renderChat();maybeMarkRead()}
   window.scrollTo(0,0);
 }
 document.querySelectorAll('.bottomnav button').forEach(b=>b.addEventListener('click',()=>switchPage(b.dataset.page)));
@@ -489,19 +570,331 @@ function renderProfileSettings(){
 $('saveMood').onclick=()=>{S.moodMe=$('moodMe').value;S.moodPartner=$('moodPartner').value;S.moodLog.push({date:todayStr(),who:'あなた',mood:S.moodMe},{date:todayStr(),who:'パートナー',mood:S.moodPartner});addPetXp(2,1);save()};
 $('saveWord').onclick=()=>{S.word=$('dailyWord').value.trim();save()};
 $('viewToggle').onclick=()=>{S.view=S.view==='あなた'?'パートナー':'あなた';$('viewToggle').textContent=S.view+'表示';save()};
-// chat
-function renderChat(){
-  const box=$('chatBox');let last='';
-  box.innerHTML=S.messages.map(m=>{const d=m.date||todayStr();const head=d!==last?(last=d,'<div class="center muted">'+d+'</div>'):'';
-    return head+'<div class="msg '+(m.who==='me'?'me':'partner')+'">'+esc(m.text)+'<div class="meta">'+(m.who==='me'?'あなた':'パートナー')+'・既読 <button onclick="delMsg(\''+m.id+'\')">削除</button></div></div>'}).join('');
-  box.scrollTop=box.scrollHeight;
+// chat（Instagram DM風：吹き出し・既読・入力中・リアクション・返信・写真/動画）
+function myChatId(){return S.view==='パートナー'?'partner-demo':(S.uid||'me-local')}
+function isMineMsg(m){if(!m||typeof m!=='object')return false;if(m.from)return m.from===myChatId();return m.who==='me'}
+function msgPreview(m){if(!m)return'';if(m.type==='photo')return'写真を送りました';if(m.type==='video')return'動画を送りました';return m.text||''}
+function msgTs(m){if(m&&typeof m.ts==='number')return m.ts;const d=new Date((m&&m.date)||todayStr());return isNaN(d)?0:d.getTime()}
+function fmtClock(ts){const d=new Date(ts);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+function dateLabel(ds){if(ds===todayStr())return'今日';const y=new Date(Date.now()-86400000).toISOString().slice(0,10);if(ds===y)return'昨日';const d=new Date(ds);return isNaN(d)?ds:(d.getMonth()+1)+'月'+d.getDate()+'日'}
+function isEmojiOnly(t){return !!t&&t.length<=8&&/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+$/u.test(t)}
+let forceScrollChat=true, chatSig='';
+let replyDraft=null, menuMsgId=null;
+
+// --- 既読 ---
+function partnerReadIndex(){
+  const lr=S.lastRead||{};let best=-1;
+  for(const k in lr){if(k===myChatId())continue;const i=(S.messages||[]).findIndex(m=>m.id===lr[k]);if(i>best)best=i}
+  return best;
 }
-window.delMsg=id=>{S.messages=S.messages.filter(m=>m.id!==id);save()};
-$('sendChat').onclick=()=>{const t=$('chatInput').value.trim();if(!t)return;const who=S.view==='あなた'?'me':'partner';S.messages.push({id:uid(),who,text:t,date:todayStr()});$('chatInput').value='';renderChat();saveAsync();if(who==='me')sendChatPush(t);if(who==='partner')onPartnerMessage(t)};
+function maybeMarkRead(){
+  const pg=$('page-chat');
+  if(!pg||!pg.classList.contains('active'))return;
+  if(document.visibilityState&&document.visibilityState!=='visible')return;
+  const msgs=S.messages||[];if(!msgs.length)return;
+  const last=msgs[msgs.length-1];
+  if(!S.lastRead||typeof S.lastRead!=='object')S.lastRead={};
+  if(S.lastRead[myChatId()]!==last.id){S.lastRead[myChatId()]=last.id;saveAsync()}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')maybeMarkRead()});
+
+// --- 入力中表示 ---
+let typingState={}, lastTypingWrite=0;
+function handleTypingData(t){
+  typingState=(t&&typeof t==='object'&&!Array.isArray(t))?t:{};
+  updateTypingUI();
+}
+function partnerTyping(){
+  const now=Date.now();
+  for(const k in typingState){if(k!==myChatId()&&typeof typingState[k]==='number'&&now-typingState[k]<4000)return true}
+  return false;
+}
+function updateTypingUI(){
+  const r=$('typingRow');if(r)r.classList.toggle('hidden',!partnerTyping());
+  const ps=$('chatPeerState');if(ps)ps.textContent=partnerTyping()?'入力中…':'';
+}
+setInterval(updateTypingUI,1500);
+function writeTyping(active){
+  if(!firebaseReady||!db||!S.linked||!auth||!auth.currentUser||isBanned())return;
+  if(appConfig.maintenance&&!isOwner())return;
+  const room=getRoomId();if(!room)return;
+  const now=Date.now();
+  if(active&&now-lastTypingWrite<2000)return;
+  lastTypingWrite=active?now:0; // クリア直後の入力はすぐ書き込めるよう、デバウンスをリセットする
+  db.collection('couples').doc(room).set({typing:{[myChatId()]:active?now:0}},{merge:true}).catch(()=>{});
+}
+
+// --- メディア（写真・動画）：Firestoreのサブコレクションにチャンク保存 ---
+const mediaCache=new Map(), mediaLoading=new Set(), pendingUploads=new Map();
+const MEDIA_CHUNK=700000, VIDEO_MAX=10*1024*1024;
+function mediaRef(id){const room=getRoomId();return (room&&db)?db.collection('couples').doc(room).collection('media').doc(id):null}
+function blobToBase64(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const s=String(r.result||'');res(s.slice(s.indexOf(',')+1))};r.onerror=rej;r.readAsDataURL(blob)})}
+async function compressPhoto(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=url});
+    let w=img.naturalWidth,h=img.naturalHeight;
+    const scale=Math.min(1,1280/Math.max(w,h));
+    w=Math.max(1,Math.round(w*scale));h=Math.max(1,Math.round(h*scale));
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+    cv.getContext('2d').drawImage(img,0,0,w,h);
+    let q=0.8,blob=null;
+    for(let t=0;t<3;t++){blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));if(blob&&blob.size<900000)break;q-=0.2}
+    return {b64:await blobToBase64(blob),w,h};
+  }finally{URL.revokeObjectURL(url)}
+}
+async function loadMedia(id){
+  if(mediaCache.has(id))return mediaCache.get(id);
+  if(mediaLoading.has(id))return null;
+  mediaLoading.add(id);
+  try{
+    try{const c=localStorage.getItem('eternity-media-'+id);if(c){const o=JSON.parse(c);if(o&&o.url){mediaCache.set(id,o);return o}}}catch(e){}
+    const ref=mediaRef(id);if(!ref)throw new Error('no room');
+    const metaSnap=await ref.get();
+    if(!metaSnap.exists)throw new Error('not found');
+    const meta=metaSnap.data()||{};
+    const n=typeof meta.chunks==='number'?meta.chunks:0;
+    let b64='';
+    for(let i=0;i<n;i++){
+      const cs=await ref.collection('chunks').doc(String(i).padStart(4,'0')).get();
+      if(!cs.exists)throw new Error('chunk missing');
+      b64+=(cs.data()||{}).data||'';
+    }
+    let out;
+    if(meta.type==='video'){
+      const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+      out={type:'video',url:URL.createObjectURL(new Blob([bytes],{type:meta.mime||'video/mp4'}))};
+    }else{
+      out={type:'photo',url:'data:image/jpeg;base64,'+b64,w:meta.w||0,h:meta.h||0};
+      try{localStorage.setItem('eternity-media-'+id,JSON.stringify(out))}catch(e){}
+    }
+    mediaCache.set(id,out);
+    return out;
+  }finally{mediaLoading.delete(id)}
+}
+async function deleteMedia(id){
+  try{
+    const ref=mediaRef(id);if(!ref)return;
+    const cs=await ref.collection('chunks').get();
+    const batch=db.batch();cs.forEach(d=>batch.delete(d.ref));batch.delete(ref);
+    await batch.commit();
+    try{localStorage.removeItem('eternity-media-'+id)}catch(e){}
+  }catch(e){console.warn('media delete failed',e)}
+}
+async function handleChatFile(file){
+  if(!file)return;
+  if(!S.linked||!getRoomId()||!auth||!auth.currentUser){showToast('写真・動画の送信にはログインと連携が必要です');return}
+  const isVideo=(file.type||'').startsWith('video/');
+  const isPhoto=(file.type||'').startsWith('image/');
+  if(!isVideo&&!isPhoto){showToast('写真か動画を選んでね');return}
+  if(isVideo&&file.size>VIDEO_MAX){showToast('動画は10MBまでだよ。短い動画を選んでね');return}
+  const localId='up'+uid();
+  pendingUploads.set(localId,{type:isVideo?'video':'photo',progress:0,error:false,file});
+  forceScrollChat=true;renderChat();
+  try{
+    let b64,w=0,h=0,mime=file.type||'video/mp4';
+    if(isPhoto){const r=await compressPhoto(file);b64=r.b64;w=r.w;h=r.h;mime='image/jpeg'}
+    else b64=await blobToBase64(file);
+    const mediaId=uid();
+    const chunks=[];for(let i=0;i<b64.length;i+=MEDIA_CHUNK)chunks.push(b64.slice(i,i+MEDIA_CHUNK));
+    const ref=mediaRef(mediaId);
+    await ref.set(sanitizeForFirestore({type:isVideo?'video':'photo',chunks:chunks.length,createdBy:myChatId(),createdAt:Date.now(),w,h,mime,size:file.size}));
+    for(let i=0;i<chunks.length;i++){
+      await ref.collection('chunks').doc(String(i).padStart(4,'0')).set({data:chunks[i]});
+      const p=pendingUploads.get(localId);if(p){p.progress=Math.round((i+1)/chunks.length*100);renderChat()}
+    }
+    if(isVideo){const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);mediaCache.set(mediaId,{type:'video',url:URL.createObjectURL(new Blob([bytes],{type:mime}))})}
+    else{const out={type:'photo',url:'data:image/jpeg;base64,'+b64,w,h};mediaCache.set(mediaId,out);try{localStorage.setItem('eternity-media-'+mediaId,JSON.stringify(out))}catch(e){}}
+    const m={id:uid(),from:myChatId(),who:S.view==='あなた'?'me':'partner',type:isVideo?'video':'photo',mediaId,text:'',date:todayStr(),ts:Date.now()};
+    if(replyDraft){m.replyTo={id:replyDraft.id,text:replyDraft.text};clearReply()}
+    S.messages.push(m);
+    pendingUploads.delete(localId);
+    forceScrollChat=true;renderChat();saveAsync();writeTyping(false);
+    if(S.view==='あなた')sendChatPush(isVideo?'動画を送りました':'写真を送りました');
+    if(S.view==='パートナー')onPartnerMessage(isVideo?'動画を送りました':'写真を送りました');
+    maybeMarkRead();
+  }catch(e){
+    console.warn('media upload failed',e);
+    const p=pendingUploads.get(localId);if(p){p.error=true;renderChat()}
+    showToast('送信できませんでした（'+((e&&e.code)||'エラー')+'）');
+  }
+}
+
+// --- 描画 ---
+function chatSignature(){
+  const msgs=S.messages||[];
+  return msgs.length+'|'+(msgs.length?msgs[msgs.length-1].id:'')+'|'+msgs.map(m=>m.reactions?Object.keys(m.reactions).length:0).join(',')+'|'+partnerReadIndex()+'|'+pendingUploads.size+'|'+[...pendingUploads.values()].map(p=>p.progress+(p.error?'e':'')).join(',');
+}
+function bubbleHtml(m,groupLast){
+  const mine=isMineMsg(m);
+  let inner='';
+  if(m.replyTo&&m.replyTo.text)inner+='<div class="quote">'+esc(m.replyTo.text)+'</div>';
+  if(m.type==='photo'||m.type==='video'){
+    inner+='<div class="media-box" data-media="'+esc(m.mediaId||'')+'" data-mtype="'+m.type+'"><div class="media-loading">'+(m.type==='video'?'🎬 動画を読み込み中…':'🖼️ 写真を読み込み中…')+'</div></div>';
+    if(m.text)inner+='<div class="bubble-text">'+esc(m.text)+'</div>';
+  }else if(isEmojiOnly(m.text||'')){
+    inner+='<div class="emoji-big">'+esc(m.text)+'</div>';
+  }else{
+    inner+='<div class="bubble-text">'+esc(m.text||'')+'</div>';
+  }
+  const rc=m.reactions?Object.keys(m.reactions).length:0;
+  const badge=rc?'<span class="reaction-badge">❤️'+(rc>1?' '+rc:'')+'</span>':'';
+  const avatar=!mine?('<span class="avatar'+(groupLast?'':' avatar-empty')+'">'+(groupLast?'🍡':'')+'</span>'):'';
+  return '<div class="msg-row '+(mine?'me':'partner')+'">'+avatar+'<div class="bubble-wrap"><div class="bubble '+(mine?'me':'partner')+'" data-mid="'+esc(m.id)+'">'+inner+badge+'</div></div></div>';
+}
+function renderChat(){
+  const box=$('chatBox');if(!box)return;
+  renderChatHead();
+  const sig=chatSignature();
+  if(sig===chatSig&&box.children.length){updateTypingUI();return}
+  chatSig=sig;
+  const nearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<180;
+  const msgs=S.messages||[];
+  const readIdx=partnerReadIndex();
+  let lastReadShown=-1;
+  msgs.forEach((m,i)=>{if(isMineMsg(m)&&i<=readIdx)lastReadShown=i});
+  let h='',lastDate='';
+  msgs.forEach((m,i)=>{
+    const d=m.date||todayStr();
+    if(d!==lastDate){lastDate=d;h+='<div class="date-sep"><span>'+esc(dateLabel(d))+'</span></div>'}
+    const next=msgs[i+1];
+    const groupLast=!next||isMineMsg(next)!==isMineMsg(m)||(next.date||todayStr())!==d||(msgTs(next)-msgTs(m))>5*60000;
+    h+=bubbleHtml(m,groupLast);
+    if(groupLast){
+      h+='<div class="msg-meta '+(isMineMsg(m)?'me':'partner')+'">'+fmtClock(msgTs(m))+(i===lastReadShown?'　既読':'')+'</div>';
+    }
+  });
+  pendingUploads.forEach((p,localId)=>{
+    h+='<div class="msg-row me"><div class="bubble-wrap"><div class="bubble me pending">'+(p.error?'<div class="bubble-text">送信できませんでした</div><div class="pending-actions"><button data-retry="'+esc(localId)+'">再送</button><button data-drop="'+esc(localId)+'">削除</button></div>':'<div class="bubble-text">'+(p.type==='video'?'🎬 動画':'🖼️ 写真')+'を送信中… '+p.progress+'%</div><div class="progress"><div style="width:'+p.progress+'%"></div></div>')+'</div></div></div>';
+  });
+  box.innerHTML=h||'<p class="muted center">まだメッセージはありません。最初のメッセージを送ってみよう</p>';
+  observeMedia();
+  if(forceScrollChat||nearBottom){box.scrollTop=box.scrollHeight;forceScrollChat=false}
+  updateTypingUI();
+}
+function renderChatHead(){
+  const pn=$('chatPeerName');
+  if(pn)pn.textContent=S.view==='あなた'?(S.partnerName||'パートナー'):(S.myName||'あなた');
+  const vt=$('viewToggle');if(vt)vt.textContent=S.view+'表示';
+}
+let mediaObserver=null;
+function observeMedia(){
+  const box=$('chatBox');if(!box)return;
+  if(typeof IntersectionObserver==='undefined'){box.querySelectorAll('.media-box[data-media]').forEach(el=>{if(!el.dataset.done)fillMedia(el)});return}
+  if(!mediaObserver){
+    mediaObserver=new IntersectionObserver(entries=>{
+      entries.forEach(en=>{if(en.isIntersecting){mediaObserver.unobserve(en.target);fillMedia(en.target)}});
+    },{root:box,rootMargin:'200px'});
+  }
+  box.querySelectorAll('.media-box[data-media]').forEach(el=>{if(!el.dataset.done)mediaObserver.observe(el)});
+}
+async function fillMedia(el){
+  const id=el.dataset.media;if(!id)return;
+  el.dataset.done='1';
+  try{
+    const o=await loadMedia(id);
+    if(!o)throw new Error('load failed');
+    if(o.type==='video'){
+      el.innerHTML='<video class="chat-video" controls playsinline preload="metadata" src="'+o.url+'"></video>';
+      const v=el.querySelector('video');
+      if(v)v.addEventListener('loadeddata',()=>{try{const cv=document.createElement('canvas');cv.width=v.videoWidth||320;cv.height=v.videoHeight||240;cv.getContext('2d').drawImage(v,0,0,cv.width,cv.height);v.poster=cv.toDataURL('image/jpeg',0.7)}catch(e){}},{once:true});
+    }else{
+      el.innerHTML='<img class="chat-img" src="'+o.url+'" alt="写真">';
+    }
+  }catch(e){
+    el.dataset.done='';
+    el.innerHTML='<div class="media-error">読み込めませんでした<br><button data-media-retry="'+esc(id)+'">再試行</button></div>';
+  }
+}
+
+// --- 送信・入力 ---
+function autoGrowInput(){const i=$('chatInput');if(!i)return;i.style.height='auto';i.style.height=Math.min(120,i.scrollHeight)+'px'}
+function updateSendBtn(){const b=$('sendChat');if(b)b.disabled=!$('chatInput').value.trim()}
+function clearReply(){replyDraft=null;const r=$('replyBar');if(r)r.classList.add('hidden')}
+function setReply(m){replyDraft={id:m.id,text:msgPreview(m).slice(0,60)};const r=$('replyBar');if(r){$('replySnippet').textContent=replyDraft.text;r.classList.remove('hidden')}const i=$('chatInput');if(i)i.focus()}
+function sendTextMessage(){
+  const input=$('chatInput');const t=input.value.trim();if(!t)return;
+  const m={id:uid(),from:myChatId(),who:S.view==='あなた'?'me':'partner',type:'text',text:t,date:todayStr(),ts:Date.now()};
+  if(replyDraft){m.replyTo={id:replyDraft.id,text:replyDraft.text};clearReply()}
+  S.messages.push(m);
+  input.value='';autoGrowInput();updateSendBtn();
+  forceScrollChat=true;renderChat();saveAsync();writeTyping(false);
+  if(S.view==='あなた')sendChatPush(t);
+  if(S.view==='パートナー')onPartnerMessage(t);
+  maybeMarkRead();
+}
+$('sendChat').onclick=sendTextMessage;
+$('chatInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();sendTextMessage()}
+});
+$('chatInput').addEventListener('input',()=>{autoGrowInput();updateSendBtn();writeTyping(true)});
+$('chatInput').addEventListener('blur',()=>setTimeout(()=>writeTyping(false),300));
+$('attachBtn').onclick=()=>{if(!S.linked||!getRoomId()||!auth||!auth.currentUser){showToast('写真・動画の送信にはログインと連携が必要です');return}$('chatFile').click()};
+$('chatFile').addEventListener('change',e=>{const f=e.target.files&&e.target.files[0];e.target.value='';handleChatFile(f)});
+$('replyCancel').onclick=clearReply;
 function onPartnerMessage(t){if(S.notif&&S.notif.msg){showNotif('パートナーからのメッセージ',t);if(!$('page-chat').classList.contains('active')){S.unreadChat=(S.unreadChat||0)+1;saveLocal();renderBadge()}}}
-$('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')$('sendChat').click()});
-$('stamps').innerHTML=STAMPS.map(s=>'<button onclick="sendStamp(\''+s+'\')">'+s+'</button>').join('');
-window.sendStamp=s=>{const who=S.view==='あなた'?'me':'partner';S.messages.push({id:uid(),who,text:s,date:todayStr()});renderChat();saveAsync();addPetXp(1,0);if(who==='me')sendChatPush(s);if(who==='partner')onPartnerMessage(s)};
+
+// --- リアクション・返信・削除（長押しメニュー／ダブルタップ） ---
+function toggleHeart(id){
+  const m=(S.messages||[]).find(x=>x.id===id);if(!m)return;
+  if(!m.reactions||typeof m.reactions!=='object')m.reactions={};
+  if(m.reactions[myChatId()])delete m.reactions[myChatId()];else m.reactions[myChatId()]='❤️';
+  chatSig='';renderChat();saveAsync();
+}
+function openMsgMenu(id){
+  const m=(S.messages||[]).find(x=>x.id===id);if(!m)return;
+  menuMsgId=id;
+  $('msgMenuDelete').classList.toggle('hidden',!isMineMsg(m));
+  $('msgMenu').classList.remove('hidden');
+}
+function closeMsgMenu(){menuMsgId=null;$('msgMenu').classList.add('hidden')}
+$('msgMenuCancel').onclick=closeMsgMenu;
+$('msgMenu').addEventListener('click',e=>{if(e.target.id==='msgMenu')closeMsgMenu()});
+$('msgMenuReply').onclick=()=>{const m=(S.messages||[]).find(x=>x.id===menuMsgId);closeMsgMenu();if(m)setReply(m)};
+$('msgMenuHeart').onclick=()=>{const id=menuMsgId;closeMsgMenu();if(id)toggleHeart(id)};
+$('msgMenuDelete').onclick=()=>{const id=menuMsgId;closeMsgMenu();if(id)delMsg(id)};
+window.delMsg=id=>{
+  const m=(S.messages||[]).find(x=>x.id===id);
+  S.messages=(S.messages||[]).filter(x=>x.id!==id);
+  chatSig='';renderChat();save();
+  if(m&&m.mediaId)deleteMedia(m.mediaId);
+};
+(function bindChatGestures(){
+  const box=$('chatBox');if(!box)return;
+  let pressTimer=null,pressX=0,pressY=0,lastTap={id:null,t:0};
+  box.addEventListener('pointerdown',e=>{
+    const b=e.target.closest('.bubble[data-mid]');if(!b)return;
+    pressX=e.clientX;pressY=e.clientY;
+    clearTimeout(pressTimer);
+    pressTimer=setTimeout(()=>{openMsgMenu(b.dataset.mid)},520);
+  });
+  box.addEventListener('pointermove',e=>{
+    if(Math.abs(e.clientX-pressX)>12||Math.abs(e.clientY-pressY)>12)clearTimeout(pressTimer);
+  });
+  box.addEventListener('pointerup',e=>{
+    clearTimeout(pressTimer);
+    const b=e.target.closest('.bubble[data-mid]');if(!b)return;
+    const now=Date.now();
+    if(lastTap.id===b.dataset.mid&&now-lastTap.t<320){toggleHeart(b.dataset.mid);lastTap={id:null,t:0}}
+    else lastTap={id:b.dataset.mid,t:now};
+  });
+  box.addEventListener('pointercancel',()=>clearTimeout(pressTimer));
+  box.addEventListener('dblclick',e=>{
+    const b=e.target.closest('.bubble[data-mid]');if(b)toggleHeart(b.dataset.mid);
+  });
+  box.addEventListener('click',e=>{
+    const img=e.target.closest('.chat-img');
+    if(img){$('mediaViewerImg').src=img.src;$('mediaViewer').classList.remove('hidden');return}
+    const rt=e.target.closest('[data-media-retry]');
+    if(rt){const el=rt.closest('.media-box');if(el)fillMedia(el);return}
+    const retry=e.target.closest('[data-retry]');
+    if(retry){const p=pendingUploads.get(retry.dataset.retry);if(p){pendingUploads.delete(retry.dataset.retry);handleChatFile(p.file)}return}
+    const drop=e.target.closest('[data-drop]');
+    if(drop){pendingUploads.delete(drop.dataset.drop);chatSig='';renderChat();return}
+  });
+})();
+$('mediaViewerClose').onclick=()=>{$('mediaViewer').classList.add('hidden');$('mediaViewerImg').src=''};
+$('mediaViewer').addEventListener('click',e=>{if(e.target.id==='mediaViewer')$('mediaViewerClose').click()});
 // calendar
 let calMonth=new Date();calMonth.setDate(1);
 function renderCal(){
@@ -599,7 +992,7 @@ $('authLogout').onclick=async()=>{if(!auth)return;try{await auth.signOut();stopS
 // export/import
 $('exportData').onclick=()=>{const t=JSON.stringify(S);if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>$('ioMsg').textContent='共有データをコピーしました。相手に送ってね');else $('ioMsg').textContent=t};
 $('downloadData').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='couple-data.json';a.click()};
-$('importData').onclick=()=>{try{const d=JSON.parse($('importText').value.trim());if(!d||typeof d!=='object')throw 0;S=d;ensureWallet();ensureBest();if(typeof S.soundOn!=='boolean')S.soundOn=true;if(!S.pushSubs||typeof S.pushSubs!=='object')S.pushSubs={};if(!S.members||typeof S.members!=='object')S.members={};if(!S.code)S.code=makeCode();if(!S.roomId&&S.linked&&S.linkedCode)S.roomId=String(S.linkedCode).trim().toLowerCase();save();$('ioMsg').textContent='読み込みました💕 ふたりのデータがそろいました'}catch(e){$('ioMsg').textContent='読み込めませんでした。コピーしたテキストが正しいか確認してね'}};
+$('importData').onclick=()=>{try{const d=JSON.parse($('importText').value.trim());if(!d||typeof d!=='object')throw 0;S=d;ensureWallet();ensureBest();if(typeof S.soundOn!=='boolean')S.soundOn=true;if(!S.pushSubs||typeof S.pushSubs!=='object')S.pushSubs={};if(!S.members||typeof S.members!=='object')S.members={};if(!S.code)S.code=makeCode();if(!S.roomId&&S.linked&&S.linkedCode)S.roomId=String(S.linkedCode).trim().toLowerCase();normalizeState();save();$('ioMsg').textContent='読み込みました💕 ふたりのデータがそろいました'}catch(e){$('ioMsg').textContent='読み込めませんでした。コピーしたテキストが正しいか確認してね'}};
 // sample / reset
 $('sampleData').onclick=()=>{S.myName='あなた';S.partnerName='パートナー';S.anniv='2025-11-30';S.roomId=S.roomId||makeCode().toLowerCase();S.myBirth='2000-04-01';S.partnerBirth='2000-05-02';S.linked=true;S.love=42;S.wallet={coins:150,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:todayStr()};S.bestScores={tap:0,catch:0,quiz:0,memory:0};S.word='今日もありがとう、大好きだよ';S.messages=[{id:uid(),who:'partner',text:'おはよう☀️ 今日はデート楽しみだね',date:todayStr()},{id:uid(),who:'me',text:'おはよう！楽しみ💕',date:todayStr()}];S.events=[{id:uid(),date:todayStr(),title:'カフェデート',kind:'デート'}];S.diary=[{id:uid(),date:todayStr(),title:'はじめてのカフェ',mood:'😊 楽しかった',body:'ふたりでケーキを食べた。とても幸せだった。'}];S.todos=[{id:uid(),text:'牛乳を買う',who:'あなた',done:false}];S.bucket=[{id:uid(),text:'海に行きたい',done:false}];S.annis=[{id:uid(),name:'付き合った日',date:'2025-11-30'}];save();alert('サンプルを入れました')};
 $('resetData').onclick=()=>{if(confirm('本当にすべてのデータを消しますか？')){localStorage.removeItem(KEY);location.reload()}};
@@ -957,7 +1350,7 @@ if($('notifMsg'))$('notifMsg').onchange=e=>{S.notif.msg=e.target.checked;saveLoc
 if($('notifDaily'))$('notifDaily').onchange=e=>{S.notif.daily=e.target.checked;saveLocal()};
 if($('notifAnni'))$('notifAnni').onchange=e=>{S.notif.anni=e.target.checked;saveLocal()};
 if($('futariTime'))$('futariTime').onchange=e=>{S.futariTime=e.target.value||'21:00';saveLocal();renderQ();showToast('ふたりタイムを'+S.futariTime+'にしたよ')};
-if($('syncNow'))$('syncNow').onclick=()=>{if(!S.linked){showToast('まず招待リンクかコードで連携してね');return}if(!auth||!auth.currentUser){showToast('同期するにはログインしてね');return}if(!firebaseReady){showToast('Firebaseに接続できません。この端末だけで使えます');return}pushToFirestore().then(()=>{showToast('同期しました ✓');startSync()}).catch(()=>showToast('同期できませんでした。ネットを確認してね'))};
+if($('syncNow'))$('syncNow').onclick=()=>{if(!S.linked){showToast('まず招待リンクかコードで連携してね');return}if(!auth||!auth.currentUser){showToast('同期するにはログインしてね');return}if(!firebaseReady){showToast('Firebaseに接続できません。この端末だけで使えます');return}pushToFirestore().then(()=>{showToast('同期しました ✓');startSync()}).catch(e=>showToast('同期できませんでした（'+((e&&e.code)||'エラー')+'）'))};
 applyInviteFromUrl();
 startConfigListeners();
 applyAccessState();

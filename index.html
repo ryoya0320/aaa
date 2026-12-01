@@ -60,12 +60,29 @@
 </section>
 <!-- CHAT -->
 <section class="page" id="page-chat">
-<div class="card"><h2>💬 ふたりだけのトーク</h2>
-<p class="muted">表示切替：<button class="small secondary" id="viewToggle">あなた表示</button>（同じ端末でふたり分を確認できます）</p>
+<div class="chat-wrap">
+<div class="chat-head">
+<div class="chat-peer"><span class="avatar" id="chatAvatar">🍡</span><div><div id="chatPeerName">パートナー</div><div class="muted" id="chatPeerState"></div></div></div>
+<button class="small secondary" id="viewToggle">あなた表示</button>
+</div>
 <div class="chat" id="chatBox"></div>
-<div class="stamps" id="stamps"></div>
-<div class="row"><input id="chatInput" placeholder="メッセージを入力"><button id="sendChat">送信</button></div>
-<p class="muted">送信したメッセージは「既読」になります。長押しではなく、メッセージ横の「削除」で消せます。</p></div>
+<div class="typing-row hidden" id="typingRow"><span class="avatar sm">🍡</span><span class="typing-bubble"><i></i><i></i><i></i></span></div>
+<div class="reply-bar hidden" id="replyBar"><div class="reply-text"><span class="reply-label">返信</span><span id="replySnippet"></span></div><button id="replyCancel" aria-label="返信をキャンセル">×</button></div>
+<div class="chat-inputbar">
+<button id="attachBtn" class="icon-btn" aria-label="写真・動画を送る">＋</button>
+<textarea id="chatInput" rows="1" placeholder="メッセージ..."></textarea>
+<button id="sendChat" class="send-btn" aria-label="送信" disabled>➤</button>
+</div>
+<input type="file" id="chatFile" accept="image/*,video/*" class="hidden">
+<p class="muted chat-hint">ダブルタップで❤️、長押しで返信・削除ができます。写真と動画（10MBまで）も送れます。</p>
+</div>
+<div id="mediaViewer" class="media-viewer hidden"><button id="mediaViewerClose" aria-label="閉じる">×</button><img id="mediaViewerImg" alt="写真"></div>
+<div id="msgMenu" class="msg-menu hidden"><div class="msg-menu-inner">
+<button id="msgMenuReply">↩️ 返信</button>
+<button id="msgMenuHeart">❤️ リアクション</button>
+<button id="msgMenuDelete" class="danger">🗑️ 削除</button>
+<button id="msgMenuCancel" class="secondary">キャンセル</button>
+</div></div>
 </section>
 <!-- RECORDS -->
 <section class="page" id="page-records">

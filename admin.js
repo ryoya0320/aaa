@@ -64,6 +64,8 @@ $('adminLogout').onclick = async ()=>{ if(auth)await auth.signOut(); };
 async function loadRooms(){
   const list = $('roomList'), msg = $('adminMsg');
   list.innerHTML = '<p class="muted">読み込み中…</p>';
+  if(!db){ list.innerHTML = '<p class="muted">読み込めませんでした（エラーコード：firestore-unavailable）。Firebaseの読み込みかネットを確認してね。</p>'; msg.textContent = 'エラー：firestore-unavailable'; return; }
+  if(!auth || !auth.currentUser || !isAdmin(auth.currentUser)){ list.innerHTML = '<p class="muted">管理者としてログインすると部屋が表示されます。</p>'; return; }
   try{
     const snap = await db.collection('couples').get();
     $('roomCount').textContent = snap.size;
@@ -86,8 +88,9 @@ async function loadRooms(){
     msg.textContent = '';
   }catch(e){
     console.warn('loadRooms failed', e);
-    list.innerHTML = '<p class="muted">読み込めませんでした。Firestoreの権限かネットを確認してね。</p>';
-    msg.textContent = 'エラー：' + (e && e.code ? e.code : '読み込みに失敗しました');
+    const code = (e && e.code) ? e.code : 'unknown';
+    list.innerHTML = '<p class="muted">読み込めませんでした（エラーコード：' + esc(code) + '）。Firestoreの権限かネットを確認して、「一覧を更新する」を押してね。</p>';
+    msg.textContent = 'エラー：' + code;
   }
 }
 
@@ -105,15 +108,17 @@ async function openRoom(code){
     const todoCount = Array.isArray(d.todos) ? d.todos.length : 0;
     const diaryCount = Array.isArray(d.diary) ? d.diary.length : 0;
     const names = [d.myName, d.partnerName].filter(Boolean).join(' 💕 ') || '—';
+    let mediaCount = '—';
+    try{ const ms = await db.collection('couples').doc(code).collection('media').get(); mediaCount = ms.size; }catch(me){ mediaCount = '取得失敗（' + ((me && me.code) || 'unknown') + '）'; }
     $('roomSummary').innerHTML =
       '<p>名前：' + esc(names) + '</p>' +
-      '<p>メッセージ ' + msgCount + '件 ／ TODO ' + todoCount + '件 ／ 日記 ' + diaryCount + '件</p>' +
+      '<p>メッセージ ' + msgCount + '件 ／ TODO ' + todoCount + '件 ／ 日記 ' + diaryCount + '件 ／ 写真・動画 ' + mediaCount + '件</p>' +
       '<p class="muted">最終更新：' + esc(fmtTime(d.updatedAt)) + '</p>';
     // 読み取り専用で全文表示（写真は同期されないので含まれません）
     $('roomData').textContent = JSON.stringify(d, null, 2);
   }catch(e){
     console.warn('openRoom failed', e);
-    $('roomSummary').innerHTML = '<p class="muted">読み込めませんでした。Firestoreの権限かネットを確認してね。</p>';
+    $('roomSummary').innerHTML = '<p class="muted">読み込めませんでした（エラーコード：' + esc((e && e.code) || 'unknown') + '）。Firestoreの権限かネットを確認してね。</p>';
   }
 }
 
@@ -123,6 +128,15 @@ $('deleteRoom').onclick = async ()=>{
   if(!currentRoom)return;
   if(!confirm('部屋「' + currentRoom.toUpperCase() + '」を削除しますか？\nメッセージや日記など、この部屋のデータがすべて消えます。元に戻せません。'))return;
   try{
+    // 写真・動画のサブコレクション（media とその chunks）も一緒に消す
+    const mediaSnap = await db.collection('couples').doc(currentRoom).collection('media').get();
+    for(const md of mediaSnap.docs){
+      const chunkSnap = await md.ref.collection('chunks').get();
+      const batch = db.batch();
+      chunkSnap.forEach(cd=>batch.delete(cd.ref));
+      batch.delete(md.ref);
+      await batch.commit();
+    }
     await db.collection('couples').doc(currentRoom).delete();
     showToast('部屋を削除しました');
     $('roomDetailCard').classList.add('hidden');
@@ -130,7 +144,7 @@ $('deleteRoom').onclick = async ()=>{
     loadRooms();
   }catch(e){
     console.warn('delete failed', e);
-    showToast('削除できませんでした。権限かネットを確認してね');
+    showToast('削除できませんでした（' + ((e && e.code) || 'エラー') + '）。権限かネットを確認してね');
   }
 };
 
