@@ -199,7 +199,7 @@
 <!-- MORE -->
 <section class="page" id="page-more">
 <div class="card"><h2>❓ ふたりの質問</h2>
-<p class="muted">ふたりタイム <input type="time" id="futariTime" value="21:00" style="width:auto;display:inline-block"> になったら、今日の質問が開くよ。時間になったら通知でお知らせするよ。</p>
+<p class="muted">ふたりタイム <input type="time" id="futariTime" value="21:00" style="width:auto;display:inline-block"> になったら、今日の質問が開くよ。アプリを開いていると、時間になったら通知でお知らせするよ。</p>
 <p id="qLock" class="muted"></p><p id="qText"></p><button class="secondary" id="nextQ">別の質問にする</button>
 <input id="qAnswer" placeholder="あなたの回答"><button id="saveQ">回答を保存する</button><div id="qHistory"></div></div>
 <div class="card"><h2>📣 今日のふたりへの一言</h2><input id="dailyWord" placeholder="例：今日もありがとう、大好きだよ">
@@ -236,7 +236,7 @@
 <div class="card"><h2>🔄 同期</h2>
 <p id="syncStatusCard">同期：オフライン（この端末だけに保存）</p>
 <p class="muted">ふたりの共有ルームは、つくる側が作った1つの招待コードです。参加する側は招待リンクを開くか、コードを1回入れるだけ。ログインして連携すると、チャットやカレンダーなどの変更が数秒で相手にも届きます。写真（アルバム）は大きすぎて同期できないので、この端末だけに残ります。同期がうまくいかないときも、この端末では今まで通り使えます。</p>
-<p class="muted">✓ 同期はFirebaseで動いています。ルールは期限なしで、カップルコード（couples）のデータだけ読み書きできます。コードを知っている人だけがその部屋に入れます。</p>
+<p class="muted">✓ 同期はFirebaseで動いています。ルールは期限なしで、ログインした人だけが、招待コードを知っている部屋のデータを読み書きできます。管理設定（質問・メンテナンス・BAN）は管理者だけが変更できます。</p>
 <button id="syncNow">今すぐ同期する</button></div>
 <div class="card"><h2>🔔 通知</h2>
 <p class="muted">プッシュ通知を有効にすると、アプリを閉じていてもパートナーからのメッセージが届くよ。iPhoneでは、ホーム画面に追加して開いた場合のみ通知が届きます（iOS 16.4以降）。下のローカル通知はこの端末だけのお知らせだよ。</p>

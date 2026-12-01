@@ -1,7 +1,7 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
 const $=id=>document.getElementById(id);
-const todayStr=()=>new Date().toISOString().slice(0,10);
+const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
 function makeCode(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=c[Math.floor(Math.random()*c.length)];return s}
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){return null}}
@@ -1318,6 +1318,9 @@ function checkReminders(){
     S.lastDailyNotified=today;saveLocal();
     showNotif('ふたりタイム','今日の質問が届いたよ。ふたりで答えてみよう');
   }
+  // ふたりタイムを過ぎたら、開きっぱなしでも質問がその場で開くよう描き直す
+  const unlockedNow=isQUnlocked();
+  if(unlockedNow!==checkReminders._qUnlocked){checkReminders._qUnlocked=unlockedNow;renderQ();renderHomeQ()}
   // Anniversary / birthday: once a day
   if(S.notif&&S.notif.anni&&S.lastAnniNotified!==today){
     S.lastAnniNotified=today;
