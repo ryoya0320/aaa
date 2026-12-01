@@ -233,6 +233,7 @@ button:disabled{opacity:.55}
 .diag-row:last-of-type{border-bottom:none}
 .diag-label{color:#8a6d75;flex:none}
 .diag-value{font-weight:700;text-align:right;word-break:break-all;color:#4a2c35}
+.acct-uid{font-size:12px;font-weight:400;color:#8a6d75}
 /* 通知を有効にする案内バナー（ホーム） */
 .push-banner{border:2px solid #ff8fab;background:#fff0f3}
 .push-banner.hidden{display:none}

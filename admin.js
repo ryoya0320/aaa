@@ -69,7 +69,7 @@ async function loadRooms(){
   try{
     const snap = await db.collection('couples').get();
     $('roomCount').textContent = snap.size;
-    if(snap.empty){ list.innerHTML = '<p class="muted">部屋はまだありません</p>'; msg.textContent=''; roomsData=[]; renderBanRooms(); return; }
+    if(snap.empty){ list.innerHTML = '<p class="muted">部屋はまだありません</p>'; msg.textContent=''; roomsData=[]; renderBanRooms(); renderUsers(); return; }
     const rows = [];
     snap.forEach(doc=>{
       const d = doc.data() || {};
@@ -80,6 +80,7 @@ async function loadRooms(){
     rows.sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));
     roomsData = rows;
     renderBanRooms();
+    renderUsers();
     list.innerHTML = rows.map(r=>
       '<div class="item">🏠 <b>' + esc(r.code.toUpperCase()) + '</b>　メッセージ ' + r.msgCount + '件　<span class="muted">更新：' + esc(r.updated) + '</span><br>' +
       '<button class="small" data-room="' + esc(r.code) + '">内容を見る</button></div>'
@@ -271,6 +272,7 @@ function renderBans(){
   el.querySelectorAll('[data-unban-uid]').forEach(b=>b.onclick=()=>toggleBanUid(b.dataset.unbanUid));
   el.querySelectorAll('[data-unban-room]').forEach(b=>b.onclick=()=>toggleBanRoom(b.dataset.unbanRoom));
   renderBanRooms();
+  renderUsers();
 }
 function renderBanRooms(){
   const el = $('banRoomList');
@@ -286,7 +288,8 @@ function renderBanRooms(){
       return '<div class="item">👤 ' + esc(m.name || '（名前なし）') + '　' + esc(m.email || '（メール不明）') +
         '<br><span class="muted">uid: ' + esc(uidKey) + ' ／ 最終アクセス：' + esc(fmtTime(m.lastSeen)) + '</span>' +
         (banned ? ' <span class="pill">BAN中</span>' : '') +
-        '<br><button class="small ' + (banned ? 'secondary' : 'danger') + '" data-ban-uid="' + esc(uidKey) + '">' + (banned ? 'BANを解除する' : 'このユーザーをBANする') + '</button></div>';
+        '<br><button class="small secondary" data-reset-email="' + esc(m.email || '') + '" data-reset-name="' + esc(m.name || '') + '">リセットメールを送る</button>' +
+        '<button class="small ' + (banned ? 'secondary' : 'danger') + '" data-ban-uid="' + esc(uidKey) + '">' + (banned ? 'BANを解除する' : 'このユーザーをBANする') + '</button></div>';
     }).join('') : '<p class="muted">メンバー情報なし（旧バージョンで作られた部屋です）</p>';
     return '<div class="item">🏠 <b>' + esc(String(r.code).toUpperCase()) + '</b>' +
       (roomBanned ? ' <span class="pill">部屋BAN中</span>' : '') +
@@ -295,6 +298,7 @@ function renderBanRooms(){
   }).join('');
   el.querySelectorAll('[data-ban-uid]').forEach(b=>b.onclick=()=>toggleBanUid(b.dataset.banUid));
   el.querySelectorAll('[data-ban-room]').forEach(b=>b.onclick=()=>toggleBanRoom(b.dataset.banRoom));
+  el.querySelectorAll('[data-reset-email]').forEach(b=>b.onclick=()=>sendResetMail(b.dataset.resetEmail, b.dataset.resetName));
 }
 async function saveBans(msg){
   try{
@@ -318,5 +322,63 @@ async function toggleBanRoom(code){
   else{
     if(!confirm('部屋「' + c.toUpperCase() + '」をBANしますか？\nこの部屋のふたりはアプリを使えなくなります。'))return;
     bans.rooms.push(c); await saveBans('部屋をBANしました'); showToast('部屋をBANしました');
+  }
+}
+
+// --- ユーザー管理 ---
+// 全ての部屋のメンバー記録（members）を uid でまとめて、ユーザー一覧にする。
+// パスワードはハッシュ化されているため、管理者でも見ることはできない。再設定メールを送るのが唯一の方法。
+function collectUsers(){
+  const map = new Map();
+  roomsData.forEach(r=>{
+    const members = (r.data && r.data.members && typeof r.data.members === 'object') ? r.data.members : {};
+    Object.keys(members).forEach(uidKey=>{
+      const m = members[uidKey] || {};
+      const seen = typeof m.lastSeen === 'number' ? m.lastSeen : 0;
+      const cur = map.get(uidKey);
+      if(!cur){
+        map.set(uidKey, {uid: uidKey, name: m.name || '', email: m.email || '', rooms: [r.code], lastSeen: seen});
+      }else{
+        if(!cur.rooms.includes(r.code))cur.rooms.push(r.code);
+        if(seen > cur.lastSeen){ cur.lastSeen = seen; if(m.name)cur.name = m.name; if(m.email)cur.email = m.email; }
+      }
+    });
+  });
+  return [...map.values()].sort((a,b)=>b.lastSeen - a.lastSeen);
+}
+function renderUsers(){
+  const el = $('userList');
+  if(!el)return;
+  const users = collectUsers();
+  if(!users.length){ el.innerHTML = '<p class="muted">ユーザー情報はまだありません（部屋のメンバー記録が届くと表示されます）</p>'; return; }
+  el.innerHTML = users.map(u=>{
+    const banned = bans.uids.includes(u.uid);
+    return '<div class="item">👤 <b>' + esc(u.name || '（名前なし）') + '</b>　' + esc(u.email || '（メール不明）') +
+      (banned ? ' <span class="pill">BAN中</span>' : '') +
+      '<br><span class="muted">uid: ' + esc(u.uid) + '</span>' +
+      '<br><span class="muted">部屋：' + u.rooms.map(c=>esc(String(c).toUpperCase())).join('、') + ' ／ 最終アクセス：' + esc(fmtTime(u.lastSeen)) + '</span>' +
+      '<br><button class="small secondary" data-user-reset="' + esc(u.email || '') + '" data-user-name="' + esc(u.name || '') + '">リセットメールを送る</button>' +
+      '<button class="small ' + (banned ? 'secondary' : 'danger') + '" data-user-ban="' + esc(u.uid) + '">' + (banned ? 'BANを解除する' : 'このユーザーをBANする') + '</button></div>';
+  }).join('');
+  el.querySelectorAll('[data-user-reset]').forEach(b=>b.onclick=()=>sendResetMail(b.dataset.userReset, b.dataset.userName));
+  el.querySelectorAll('[data-user-ban]').forEach(b=>b.onclick=()=>toggleBanUid(b.dataset.userBan));
+}
+async function sendResetMail(email, name){
+  const msgEl = $('userMsg');
+  const set = t=>{ if(msgEl)msgEl.textContent = t; };
+  if(!auth){ showToast('ログイン機能が読み込めていません'); return; }
+  if(!email){ showToast('このユーザーはメールアドレスが記録されていません'); set('メールアドレスが記録されていないユーザーには送れません。'); return; }
+  if(!confirm((name ? '「' + name + '」さん（' + email + '）' : email) + ' にパスワード再設定メールを送りますか？'))return;
+  try{
+    await auth.sendPasswordResetEmail(email);
+    set(email + ' にパスワード再設定メールを送りました');
+    showToast('再設定メールを送りました');
+  }catch(e){
+    console.warn('reset mail failed', e);
+    const c = (e && e.code) || '';
+    if(c === 'auth/user-not-found')set('そのメールアドレスのアカウントが見つかりませんでした（Googleログインのユーザーの可能性があります）');
+    else if(c === 'auth/invalid-email')set('メールアドレスの形が正しくありません');
+    else if(c === 'auth/too-many-requests')set('試行が多すぎます。少し待ってから試してね');
+    else set('メールを送れませんでした。ネットを確認してね' + (c ? '（' + c + '）' : ''));
   }
 }

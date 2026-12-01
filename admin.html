@@ -41,6 +41,10 @@
 <p class="muted">BANすると、そのユーザー／部屋はアプリを使えなくなります（管理者は除く）。解除はいつでもできます。</p>
 <h3>BAN中のリスト</h3><div id="banList"></div>
 <h3>部屋とメンバー</h3><div id="banRoomList"></div><p id="banMsg" class="muted"></p></div>
+<div class="card"><h2>👥 ユーザー管理</h2>
+<p class="muted">部屋のメンバー記録から集めたユーザー一覧です。パスワードはハッシュ化（元に戻せない形）して保存されているため、管理者も含めて誰も見ることはできません。パスワードを忘れたユーザーには、再設定メールを送ってあげてください。</p>
+<div id="userList"><p class="muted">読み込み中…</p></div><p id="userMsg" class="muted"></p>
+<p class="muted">アカウントの無効化・削除や、登録ユーザーの完全な一覧は <a href="https://console.firebase.google.com/project/futari-infinity/authentication/users" target="_blank" rel="noopener">Firebase コンソール</a> でできます。</p></div>
 <div class="card"><h2>🏠 部屋一覧</h2><div id="roomList" class="room-list"><p class="muted">読み込み中…</p></div></div>
 <div class="card hidden" id="roomDetailCard"><h2>🔍 部屋の内容（読み取り専用）</h2>
 <p>部屋コード：<b id="detailCode"></b></p>

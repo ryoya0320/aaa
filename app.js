@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-01-calls'; // アプリの版（状態チェックに表示。更新したらここも変える）
+const APP_VERSION='2026-12-01-account'; // アプリの版（状態チェックに表示。更新したらここも変える）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -85,11 +85,37 @@ function authErrorToast(err){
   else if(c==='auth/popup-closed-by-user')showToast('ログインをキャンセルしました');
   else showToast('ログインできませんでした。ネットを確認してね');
 }
+function providerIds(u){return (u&&Array.isArray(u.providerData))?u.providerData.map(p=>p&&p.providerId).filter(Boolean):[]}
+function hasPasswordProvider(u){return providerIds(u).includes('password')}
+function providerLabel(u){
+  const labels=providerIds(u).map(id=>id==='password'?'メールアドレスとパスワード':id==='google.com'?'Google':id);
+  return labels.length?labels.join('・'):'—';
+}
+function fmtAuthDate(v){
+  if(!v)return '—';
+  const d=new Date(v);
+  return isNaN(d)?'—':d.toLocaleString('ja-JP');
+}
 function updateAuthUI(){
-  const st=$('authStatus'), lo=$('authLogout');
+  const st=$('authStatus');
   const u=auth&&auth.currentUser;
   if(st)st.textContent=u?('ログイン中：'+u.email):'ログインしていません';
-  if(lo)lo.classList.toggle('hidden',!u);
+  const out=$('authOut'), inn=$('authIn');
+  if(out)out.classList.toggle('hidden',!!u);
+  if(inn)inn.classList.toggle('hidden',!u);
+  if(!u)return;
+  const set=(id,t)=>{const el=$(id);if(el)el.textContent=t};
+  set('acctEmail',u.email||'—');
+  set('acctProvider',providerLabel(u));
+  set('acctCreated',fmtAuthDate(u.metadata&&u.metadata.creationTime));
+  set('acctLastLogin',fmtAuthDate(u.metadata&&u.metadata.lastSignInTime));
+  set('acctUid',u.uid||'—');
+  const pwUser=hasPasswordProvider(u);
+  const pwBlock=$('pwChangeBlock'), emBlock=$('emailChangeBlock'), gNote=$('googleAcctNote'), resetBtn=$('resetMailBtn');
+  if(pwBlock)pwBlock.classList.toggle('hidden',!pwUser);
+  if(emBlock)emBlock.classList.toggle('hidden',!pwUser);
+  if(resetBtn)resetBtn.classList.toggle('hidden',!pwUser);
+  if(gNote)gNote.classList.toggle('hidden',pwUser);
 }
 if(auth){
   auth.onAuthStateChanged(user=>{
@@ -1768,6 +1794,84 @@ $('authSignup').onclick=async()=>{if(!auth){showToast('ログイン機能が読�
 $('authLogin').onclick=async()=>{if(!auth){showToast('ログイン機能が読み込めていません。ネットを確認してね');return}const em=$('authEmail').value.trim(),pw=$('authPass').value;if(!em||!pw){showToast('メールアドレスとパスワードを入れてね');return}try{await auth.signInWithEmailAndPassword(em,pw);showToast('ログインしました')}catch(e){authErrorToast(e)}};
 $('authGoogle').onclick=async()=>{if(!auth||!window.firebase||!firebase.auth.GoogleAuthProvider){showToast('ログイン機能が読み込めていません。ネットを確認してね');return}const provider=new firebase.auth.GoogleAuthProvider();try{await auth.signInWithPopup(provider);showToast('Googleでログインしました')}catch(e){if(e&&e.code==='auth/popup-blocked'){try{await auth.signInWithRedirect(provider);return}catch(e2){authErrorToast(e2);return}}authErrorToast(e)}};
 $('authLogout').onclick=async()=>{if(!auth)return;try{await auth.signOut();stopSync();stopCallListener();endCallLocal('ended',true);showToast('ログアウトしました')}catch(e){showToast('ログアウトできませんでした')}};
+// パスワード再設定メール。登録の有無が分からないよう、未登録のときも同じような文面にする。
+async function sendResetEmail(email){
+  if(!auth){showToast('ログイン機能が読み込めていません。ネットを確認してね');return false}
+  try{await auth.sendPasswordResetEmail(email);return true}
+  catch(e){
+    const c=(e&&e.code)||'';
+    if(c==='auth/invalid-email'){showToast('メールアドレスの形が正しくありません');return false}
+    if(c==='auth/user-not-found')return true; // 登録があるかどうかを漏らさない
+    if(c==='auth/too-many-requests'){showToast('試行が多すぎます。少し待ってから試してね');return false}
+    showToast('メールを送れませんでした。ネットを確認して、もう一度試してね');return false;
+  }
+}
+$('forgotPass').onclick=async()=>{
+  let em=$('authEmail').value.trim();
+  if(!em){em=(prompt('パスワード再設定メールを送るメールアドレスを入力してね')||'').trim();if(em)$('authEmail').value=em}
+  if(!em){showToast('メールアドレスを入れてね');return}
+  const ok=await sendResetEmail(em);
+  if(ok)showToast('そのメールアドレスで登録があれば、再設定メールを送りました。メールを確認してね');
+};
+$('resetMailBtn').onclick=async()=>{
+  const u=auth&&auth.currentUser;
+  if(!u||!u.email){showToast('ログインしてね');return}
+  const ok=await sendResetEmail(u.email);
+  if(ok)showToast('パスワード再設定のメールを送りました。メールを確認してね');
+};
+function acctErrorText(e,kind){
+  const c=(e&&e.code)||'';
+  if(c==='auth/wrong-password'||c==='auth/invalid-credential')return '現在のパスワードが違います';
+  if(c==='auth/weak-password')return '新しいパスワードは6文字以上にしてね';
+  if(c==='auth/invalid-email')return 'メールアドレスの形が正しくありません';
+  if(c==='auth/email-already-in-use')return 'そのメールアドレスはすでに使われています';
+  if(c==='auth/requires-recent-login')return '安全のため、一度ログアウトしてログインし直してから試してね';
+  if(c==='auth/too-many-requests')return '試行が多すぎます。少し待ってから試してね';
+  if(c==='auth/network-request-failed')return 'ネットを確認して、もう一度試してね';
+  return kind==='email'?'メールアドレスを変更できませんでした。ネットを確認してね':'パスワードを変更できませんでした。ネットを確認してね';
+}
+async function reauthWithPassword(u,currentPass){
+  if(!window.firebase||!firebase.auth||!firebase.auth.EmailAuthProvider)throw {code:'auth/operation-not-enabled'};
+  const cred=firebase.auth.EmailAuthProvider.credential(u.email,currentPass);
+  await u.reauthenticateWithCredential(cred);
+}
+$('pwChangeBtn').onclick=async()=>{
+  const u=auth&&auth.currentUser;
+  const msg=$('pwChangeMsg');const set=t=>{if(msg)msg.textContent=t};
+  if(!u){showToast('ログインしてね');return}
+  if(!hasPasswordProvider(u)){set('GoogleでログインしているアカウントのパスワードはGoogle側で管理されています');return}
+  const cur=$('pwCurrent').value,nw=$('pwNew').value,cf=$('pwNewConfirm').value;
+  if(!cur){set('現在のパスワードを入れてね');return}
+  if(nw.length<6){set('新しいパスワードは6文字以上にしてね');return}
+  if(nw!==cf){set('新しいパスワードが確認用と合っていません');return}
+  if(nw===cur){set('今のパスワードとは違うものにしてね');return}
+  set('変更中…');
+  try{
+    await reauthWithPassword(u,cur);
+    await u.updatePassword(nw);
+    $('pwCurrent').value='';$('pwNew').value='';$('pwNewConfirm').value='';
+    set('パスワードを変更しました');showToast('パスワードを変更しました');
+  }catch(e){console.warn('password change failed',e);set(acctErrorText(e,'password'))}
+};
+$('emailChangeBtn').onclick=async()=>{
+  const u=auth&&auth.currentUser;
+  const msg=$('emailChangeMsg');const set=t=>{if(msg)msg.textContent=t};
+  if(!u){showToast('ログインしてね');return}
+  if(!hasPasswordProvider(u)){set('GoogleでログインしているアカウントのメールアドレスはGoogle側で管理されています');return}
+  const ne=$('emailNew').value.trim(),cur=$('emailCurrentPass').value;
+  if(!ne){set('新しいメールアドレスを入れてね');return}
+  if(ne===u.email){set('今のメールアドレスと同じだよ');return}
+  if(!cur){set('現在のパスワードを入れてね');return}
+  set('確認中…');
+  try{
+    await reauthWithPassword(u,cur);
+    if(typeof u.verifyBeforeUpdateEmail!=='function')throw {code:'auth/operation-not-enabled'};
+    await u.verifyBeforeUpdateEmail(ne);
+    $('emailNew').value='';$('emailCurrentPass').value='';
+    set('新しいメールアドレスに確認メールを送りました。メールの中のリンクを開くと変更が完了します');
+    showToast('確認メールを送りました。新しいメールアドレスを確認してね');
+  }catch(e){console.warn('email change failed',e);set(acctErrorText(e,'email'))}
+};
 // export/import
 $('exportData').onclick=()=>{const t=JSON.stringify(S);if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>$('ioMsg').textContent='共有データをコピーしました。相手に送ってね');else $('ioMsg').textContent=t};
 $('downloadData').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='couple-data.json';a.click()};

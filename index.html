@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=20261201c"></head>
+<link rel="stylesheet" href="style.css?v=20261201d"></head>
 <body>
 <div id="toast" class="toast" role="status"></div>
 <div id="confettiLayer" aria-hidden="true"></div>
@@ -242,11 +242,39 @@
 <p class="muted">※連携すると、Firebase（Google）を使って2台のスマホで同期します。つくる側は何も入力しません。参加する側だけがコードを1回入れます。</p></div>
 <div class="card"><h2>👤 アカウント（ログイン）</h2>
 <p id="authStatus" class="muted">ログインしていません</p>
+<div id="authOut">
 <input id="authEmail" type="email" placeholder="メールアドレス" autocomplete="email">
 <input id="authPass" type="password" placeholder="パスワード（6文字以上）" autocomplete="current-password">
 <div class="row"><button id="authLogin">ログイン</button><button class="secondary" id="authSignup">新規登録</button></div>
 <button class="secondary" id="authGoogle">Googleでログイン</button>
-<button class="small danger hidden" id="authLogout">ログアウト</button>
+<button class="small secondary" id="forgotPass">パスワードを忘れた方はこちら</button>
+<p class="muted">パスワードを忘れたときは、メールアドレスを入れて「パスワードを忘れた方はこちら」を押してね。再設定用のメールが届くよ。</p>
+</div>
+<div id="authIn" class="hidden">
+<div class="diag-row"><span class="diag-label">メールアドレス</span><span class="diag-value" id="acctEmail">—</span></div>
+<div class="diag-row"><span class="diag-label">ログイン方法</span><span class="diag-value" id="acctProvider">—</span></div>
+<div class="diag-row"><span class="diag-label">登録日</span><span class="diag-value" id="acctCreated">—</span></div>
+<div class="diag-row"><span class="diag-label">最終ログイン</span><span class="diag-value" id="acctLastLogin">—</span></div>
+<div class="diag-row"><span class="diag-label">ユーザーID</span><span class="diag-value acct-uid" id="acctUid">—</span></div>
+<div id="pwChangeBlock">
+<h3>🔑 パスワード変更</h3>
+<input id="pwCurrent" type="password" placeholder="現在のパスワード" autocomplete="current-password">
+<input id="pwNew" type="password" placeholder="新しいパスワード（6文字以上）" autocomplete="new-password">
+<input id="pwNewConfirm" type="password" placeholder="新しいパスワード（確認用）" autocomplete="new-password">
+<button id="pwChangeBtn">パスワードを変更する</button><p id="pwChangeMsg" class="muted"></p>
+</div>
+<div id="emailChangeBlock">
+<h3>✉️ メールアドレス変更</h3>
+<input id="emailNew" type="email" placeholder="新しいメールアドレス" autocomplete="email">
+<input id="emailCurrentPass" type="password" placeholder="現在のパスワード（確認のため）" autocomplete="current-password">
+<button id="emailChangeBtn">メールアドレスを変更する</button><p id="emailChangeMsg" class="muted"></p>
+<p class="muted">新しいメールアドレスに確認メールが届くよ。メールの中のリンクを開くと変更が完了します。</p>
+</div>
+<p class="muted hidden" id="googleAcctNote">Googleでログインしているアカウントのメールアドレスとパスワードは、Google側で管理されています。変更はGoogleアカウントの設定からしてね。</p>
+<button class="secondary" id="resetMailBtn">パスワード再設定メールを送る</button>
+<button class="small danger" id="authLogout">ログアウト</button>
+</div>
+<p class="muted">パスワードはハッシュ化（元に戻せない形）して保存されているので、管理者も含めて誰も見ることはできません。忘れたときは再設定メールから新しいパスワードを作ってね。</p>
 <p class="muted">同期を使うにはログインが必要です。ログインしなくても、この端末だけで今まで通り使えます。</p></div>
 <div class="card"><h2>🔄 同期</h2>
 <p id="syncStatusCard">同期：オフライン（この端末だけに保存）</p>
@@ -321,4 +349,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="app.js?v=20261201c"></script></body></html>
+<script src="app.js?v=20261201d"></script></body></html>
