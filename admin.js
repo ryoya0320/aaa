@@ -506,3 +506,112 @@ async function sendResetMail(email, name){
     else set('メールを送れませんでした。ネットを確認してね' + (c ? '（' + c + '）' : ''));
   }
 }
+
+// ---------- サイドバー切り替え ----------
+document.querySelectorAll('#adminNav [data-sec]').forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll('#adminNav [data-sec]').forEach(x=>x.classList.toggle('active', x === b));
+    document.querySelectorAll('.admin-sec').forEach(sec=>sec.classList.toggle('active', sec.id === 'sec-' + b.dataset.sec));
+    window.scrollTo(0, 0);
+  };
+});
+
+// ---------- ダッシュボード：最近アクセスしたユーザー ----------
+function renderRecentUsers(){
+  const el = $('recentUsers');
+  if(!el)return;
+  const users = collectUsers().slice(0, 5);
+  if(!users.length){ el.innerHTML = '<p class="muted">ユーザー情報はまだありません</p>'; return; }
+  el.innerHTML = users.map(u=>
+    '<div class="item">👤 <b>' + esc(u.name || '（名前なし）') + '</b>　' + esc(u.email || '（メール不明）') + accessBadge(u.lastSeen) +
+    '<br><span class="muted">部屋：' + u.rooms.map(c=>esc(String(c).toUpperCase())).join('、') + ' ／ 最終アクセス：' + esc(fmtRel(u.lastSeen)) + '（' + esc(fmtTime(u.lastSeen)) + '）</span></div>'
+  ).join('');
+}
+const _origRenderUsers = renderUsers;
+renderUsers = function(){ _origRenderUsers(); renderRecentUsers(); };
+
+// ---------- ファイル編集（GitHub API） ----------
+// トークンは sessionStorage にだけ保持する（タブを閉じると消える）。保存は GitHub Contents API 経由。
+const GH_OWNER = 'ryoya0320', GH_REPO = 'aaa';
+let ghCurrent = null; // {path, sha}
+function ghTokenVal(){ return (sessionStorage.getItem('gh_token') || '').trim(); }
+function ghHeaders(){
+  return {'Authorization': 'Bearer ' + ghTokenVal(), 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'};
+}
+function b64encodeUtf8(str){
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  bytes.forEach(b=>{ bin += String.fromCharCode(b); });
+  return btoa(bin);
+}
+function b64decodeUtf8(b64){
+  const bin = atob(String(b64).replace(/\n/g, ''));
+  const bytes = Uint8Array.from(bin, c=>c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+function ghSetMsg(t){ const el = $('ghMsg'); if(el)el.textContent = t; }
+async function ghApi(path, opts){
+  const res = await fetch('https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO + path, Object.assign({headers: ghHeaders()}, opts || {}));
+  if(!res.ok){
+    let detail = '';
+    try{ const j = await res.json(); detail = j && j.message ? j.message : ''; }catch(e){}
+    throw new Error('GitHub API ' + res.status + (detail ? '：' + detail : ''));
+  }
+  return res.status === 204 ? null : res.json();
+}
+$('ghConnect').onclick = async ()=>{
+  const input = $('ghToken');
+  const v = (input.value || '').trim();
+  if(v)sessionStorage.setItem('gh_token', v);
+  if(!ghTokenVal()){ ghSetMsg('トークンを入力してね'); return; }
+  ghSetMsg('接続中…');
+  try{
+    const files = await ghApi('/contents/');
+    const list = (Array.isArray(files) ? files : []).filter(f=>f.type === 'file');
+    const el = $('ghFileList');
+    el.innerHTML = list.map(f=>'<button class="small" data-ghfile="' + esc(f.path) + '">' + esc(f.name) + '</button>').join('') || '<p class="muted">ファイルがありません</p>';
+    el.querySelectorAll('[data-ghfile]').forEach(b=>b.onclick=()=>ghOpenFile(b.dataset.ghfile));
+    ghSetMsg('接続しました。編集するファイルを選んでね。');
+  }catch(e){
+    console.warn('gh connect failed', e);
+    ghSetMsg('接続できませんでした。トークンの権限（このリポジトリのContents：読み書き）を確認してね。' + e.message);
+  }
+};
+async function ghOpenFile(path){
+  ghSetMsg('読み込み中…');
+  try{
+    const data = await ghApi('/contents/' + encodeURIComponent(path));
+    ghCurrent = {path, sha: data.sha};
+    $('fileEditor').value = b64decodeUtf8(data.content || '');
+    $('fileEditor').classList.remove('hidden');
+    $('ghSave').classList.remove('hidden');
+    $('ghReload').classList.remove('hidden');
+    $('ghCurrentFile').textContent = '編集中：' + path + '（' + Math.round((data.size || 0) / 1024 * 10) / 10 + ' KB）';
+    ghSetMsg('');
+  }catch(e){
+    console.warn('gh open failed', e);
+    ghSetMsg('ファイルを開けませんでした。' + e.message);
+  }
+}
+$('ghReload').onclick = ()=>{ if(ghCurrent)ghOpenFile(ghCurrent.path); };
+$('ghSave').onclick = async ()=>{
+  if(!ghCurrent){ ghSetMsg('まずファイルを選んでね'); return; }
+  if(!confirm('「' + ghCurrent.path + '」を保存しますか？\nGitHubに反映され、1分ほどでサイトに反映されます。書き方を間違えるとアプリが動かなくなることがあります。'))return;
+  ghSetMsg('保存中…');
+  try{
+    const res = await ghApi('/contents/' + encodeURIComponent(ghCurrent.path), {
+      method: 'PUT',
+      body: JSON.stringify({
+        message: '管理画面から ' + ghCurrent.path + ' を編集',
+        content: b64encodeUtf8($('fileEditor').value),
+        sha: ghCurrent.sha
+      })
+    });
+    if(res && res.content && res.content.sha)ghCurrent.sha = res.content.sha;
+    ghSetMsg('保存しました。1分ほどでサイトに反映されます。');
+    showToast('ファイルを保存しました');
+  }catch(e){
+    console.warn('gh save failed', e);
+    ghSetMsg('保存できませんでした。ファイルが他の方法で更新されている場合は「読み直す」を押してから保存し直してね。' + e.message);
+  }
+};
