@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-fix6'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-fix7'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -2554,9 +2554,14 @@ async function checkAppUpdate(){
     if(!res.ok)return;
     const j=await res.json();
     if(!j||!j.version||j.version===APP_VERSION)return;
-    const last=parseInt(localStorage.getItem('eternity_last_auto_update')||'0',10);
-    if(Date.now()-last<5*60*1000)return; // 繰り返し防止：自動更新は5分に1回まで
-    localStorage.setItem('eternity_last_auto_update',String(Date.now()));
+    // 繰り返し防止：同じ版への自動リロードは60秒あけて最大4回まで（公開の反映待ちで古い版に戻っても再挑戦できるように）
+    let attempts={};
+    try{ attempts=JSON.parse(localStorage.getItem('eternity_update_attempts')||'{}'); }catch(e){ attempts={}; }
+    const att=attempts[j.version]||{n:0,t:0};
+    if(att.n>=4)return;
+    if(Date.now()-att.t<60000)return;
+    attempts[j.version]={n:att.n+1,t:Date.now()};
+    try{ localStorage.setItem('eternity_update_attempts',JSON.stringify(attempts)); }catch(e){}
     try{ localStorage.setItem('eternity_just_updated',String(Date.now())); }catch(e){}
     showToast('新しい版に更新します…');
     try{
