@@ -1,7 +1,7 @@
 // Eternity — Web Push service worker
 // アプリが閉じていても届くプッシュ通知を表示します（標準Web Push、送信はCloudflare Worker）。
 // 注意：このファイルは index.html と同じ場所（リポジトリのルート）に置く必要があります。
-const APP_URL = 'https://ryoya0320.github.io/aaa/';
+const APP_URL = 'https://eternityapp.us.ci/';
 
 // 新しい版が来たらすぐ切り替える（古い通知ワーカーが残らないように）
 self.addEventListener('install', function (event) {
@@ -39,7 +39,7 @@ self.addEventListener('notificationclick', function (event) {
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
       for (let i = 0; i < clientList.length; i++) {
         const client = clientList[i];
-        if (client.url.indexOf('ryoya0320.github.io/aaa') !== -1 && 'focus' in client) {
+        if (client.url.indexOf('eternityapp.us.ci') !== -1 && 'focus' in client) {
           return client.focus();
         }
       }

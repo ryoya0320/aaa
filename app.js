@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-01-couple'; // アプリの版（状態チェックに表示。更新したらここも変える）
+const APP_VERSION='2026-12-04-domain'; // アプリの版（状態チェックに表示。更新したらここも変える）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -808,7 +808,7 @@ function renderHome(){
   const evs=S.events.filter(e=>e.date===todayStr());
   $('todayEvents').innerHTML=evs.length?evs.map(e=>'<div class="item">📌 '+esc(e.title)+'（'+esc(e.kind)+'）</div>').join(''):'予定はありません';
   const rc=$('roomCode');if(rc)rc.textContent=(S.roomId||'------').toUpperCase();
-  const il=$('inviteLink');if(il)il.textContent=S.roomId?('https://ryoya0320.github.io/aaa/?invite='+S.roomId.toUpperCase()):'';
+  const il=$('inviteLink');if(il)il.textContent=S.roomId?('https://eternityapp.us.ci/?invite='+S.roomId.toUpperCase()):'';
   const ib=$('inviteBox');if(ib)ib.classList.toggle('hidden',!S.roomId);
   // ホームのおさいふサマリー
   ensureWallet();
@@ -1873,7 +1873,7 @@ $('saveProfileSettings').onclick=()=>{S.myName=$('pfMyName').value.trim();S.anni
 // 招待リンク（つくる側）
 $('createInvite').onclick=()=>{createInvite()};
 // 招待リンクをコピー
-$('copyInvite').onclick=()=>{const link='https://ryoya0320.github.io/aaa/?invite='+(S.roomId||'').toUpperCase();if(!S.roomId){showToast('まず「招待リンクを作る」を押してね');return}if(navigator.clipboard)navigator.clipboard.writeText(link).then(()=>showToast('招待リンクをコピーしたよ'));else showToast(link)};
+$('copyInvite').onclick=()=>{const link='https://eternityapp.us.ci/?invite='+(S.roomId||'').toUpperCase();if(!S.roomId){showToast('まず「招待リンクを作る」を押してね');return}if(navigator.clipboard)navigator.clipboard.writeText(link).then(()=>showToast('招待リンクをコピーしたよ'));else showToast(link)};
 // 参加する側：コードを1回入れるだけ
 $('joinRoom').onclick=()=>{joinRoom($('joinCode').value)};
 $('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')$('joinRoom').click()});
