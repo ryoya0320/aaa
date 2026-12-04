@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-autoupdate'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-autoupdate2'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -2436,6 +2436,6 @@ async function checkAppUpdate(){
     },600);
   }catch(e){ /* オフライン時は何もしない */ }
 }
-setInterval(checkAppUpdate,5*60*1000);
+setInterval(checkAppUpdate,5000); // 5秒おきに新しい版がないか確認する
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible')checkAppUpdate(); });
 setTimeout(checkAppUpdate,3000);
