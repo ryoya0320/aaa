@@ -21,9 +21,12 @@
 <p class="muted">管理者（r3815027@gmail.com）だけが使えます。それ以外の方は「管理者ではありません」と表示され、データは見えません。</p></div>
 <div id="adminArea" class="hidden">
 <div class="card"><h2>📊 概要</h2>
-<p>ふたりの部屋の数：<span class="stat" id="roomCount">—</span></p>
+<p>ふたりの部屋の数：<span class="stat" id="roomCount">—</span>　登録ユーザー数：<span class="stat" id="userCount">—</span></p>
+<p>メッセージ総数：<span class="stat" id="totalMsgCount">—</span>　通知の登録数：<span class="stat" id="pushCount">—</span></p>
+<p>最近24時間に動きがあった部屋：<span class="stat" id="activeRoomCount">—</span></p>
 <button id="reloadRooms">一覧を更新する</button>
-<p id="adminMsg" class="muted"></p></div>
+<p id="adminMsg" class="muted"></p>
+<p class="muted">「ログイン中」かどうかは正確には分からない仕組みのため、この画面では各ユーザーの「最終アクセス」（アプリを開いた記録）で近さを判定しています。🟢＝5分以内、🟡＝24時間以内。</p></div>
 <div class="card"><h2>🛠️ メンテナンス</h2>
 <p>現在の状態：<b id="maintState">読み込み中…</b></p>
 <div class="notif-row"><label><input type="checkbox" id="maintToggle"> メンテナンス中にする</label></div>
@@ -43,13 +46,18 @@
 <h3>部屋とメンバー</h3><div id="banRoomList"></div><p id="banMsg" class="muted"></p></div>
 <div class="card"><h2>👥 ユーザー管理</h2>
 <p class="muted">部屋のメンバー記録から集めたユーザー一覧です。パスワードはハッシュ化（元に戻せない形）して保存されているため、管理者も含めて誰も見ることはできません。パスワードを忘れたユーザーには、再設定メールを送ってあげてください。</p>
+<div class="row"><input id="userSearch" placeholder="名前・メール・部屋コードで検索"></div>
 <div id="userList"><p class="muted">読み込み中…</p></div><p id="userMsg" class="muted"></p>
 <p class="muted">アカウントの無効化・削除や、登録ユーザーの完全な一覧は <a href="https://console.firebase.google.com/project/futari-infinity/authentication/users" target="_blank" rel="noopener">Firebase コンソール</a> でできます。</p></div>
-<div class="card"><h2>🏠 部屋一覧</h2><div id="roomList" class="room-list"><p class="muted">読み込み中…</p></div></div>
+<div class="card"><h2>🏠 部屋一覧</h2><div class="row"><input id="roomSearch" placeholder="部屋コード・名前・メールで検索"></div><div id="roomList" class="room-list"><p class="muted">読み込み中…</p></div></div>
 <div class="card hidden" id="roomDetailCard"><h2>🔍 部屋の内容（読み取り専用）</h2>
 <p>部屋コード：<b id="detailCode"></b></p>
 <div id="roomSummary"></div>
 <pre class="data" id="roomData"></pre>
+<h3>🔑 部屋コードの変更</h3>
+<p class="muted">コードを変えると、ふたりとも新しいコードで参加し直す必要があります（データはそのまま引き継がれます）。半角英数字4〜12文字。</p>
+<div class="row"><input id="newRoomCode" placeholder="新しい部屋コード（例：abcd12）"><button id="changeRoomCode">コードを変更する</button></div>
+<p id="changeCodeMsg" class="muted"></p>
 <button class="danger" id="deleteRoom">この部屋を削除する</button>
 <button class="secondary" id="closeDetail">閉じる</button></div>
 </div>
@@ -58,4 +66,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="admin.js"></script></body></html>
+<script src="admin.js?v=20261205a"></script></body></html>

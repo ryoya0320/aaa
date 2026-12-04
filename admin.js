@@ -13,6 +13,21 @@ let bans = {uids:[], rooms:[]};
 function showToast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3000)}
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); } // ローカル日付（アプリ側と合わせる）
+function fmtRel(ts){
+  if(!ts || typeof ts !== 'number')return '—';
+  const diff = Date.now() - ts;
+  if(diff < 60*1000)return 'たった今';
+  if(diff < 60*60*1000)return Math.floor(diff/60000) + '分前';
+  if(diff < 24*60*60*1000)return Math.floor(diff/3600000) + '時間前';
+  return Math.floor(diff/86400000) + '日前';
+}
+function accessBadge(ts){
+  if(!ts || typeof ts !== 'number')return '';
+  const diff = Date.now() - ts;
+  if(diff < 5*60*1000)return ' 🟢 アクティブ';
+  if(diff < 24*60*60*1000)return ' 🟡 最近';
+  return '';
+}
 function fmtTime(ts){
   if(!ts)return '—';
   const d = typeof ts === 'number' ? new Date(ts) : (ts.toDate ? ts.toDate() : new Date(ts));
@@ -79,13 +94,10 @@ async function loadRooms(){
     });
     rows.sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));
     roomsData = rows;
+    renderStats();
     renderBanRooms();
     renderUsers();
-    list.innerHTML = rows.map(r=>
-      '<div class="item">🏠 <b>' + esc(r.code.toUpperCase()) + '</b>　メッセージ ' + r.msgCount + '件　<span class="muted">更新：' + esc(r.updated) + '</span><br>' +
-      '<button class="small" data-room="' + esc(r.code) + '">内容を見る</button></div>'
-    ).join('');
-    list.querySelectorAll('[data-room]').forEach(b=>b.onclick=()=>openRoom(b.dataset.room));
+    renderRoomList();
     msg.textContent = '';
   }catch(e){
     console.warn('loadRooms failed', e);
@@ -94,6 +106,47 @@ async function loadRooms(){
     msg.textContent = 'エラー：' + code;
   }
 }
+
+function roomMatches(r, q){
+  if(!q)return true;
+  const ql = q.toLowerCase();
+  if(String(r.code).toLowerCase().includes(ql))return true;
+  const members = (r.data && r.data.members && typeof r.data.members === 'object') ? r.data.members : {};
+  return Object.values(members).some(m=>((m && m.name) || '').toLowerCase().includes(ql) || ((m && m.email) || '').toLowerCase().includes(ql));
+}
+function renderRoomList(){
+  const list = $('roomList'); if(!list)return;
+  const q = ($('roomSearch') ? $('roomSearch').value.trim() : '');
+  const rows = roomsData.filter(r=>roomMatches(r, q));
+  if(!rows.length){ list.innerHTML = '<p class="muted">' + (q ? '条件に合う部屋がありません' : '部屋はまだありません') + '</p>'; return; }
+  list.innerHTML = rows.map(r=>{
+    const members = (r.data && r.data.members && typeof r.data.members === 'object') ? r.data.members : {};
+    const mNames = Object.values(members).map(m=>(m && m.name) || (m && m.email) || '（名前なし）').join(' 💕 ');
+    const lastSeen = Math.max(0, ...Object.values(members).map(m=>(m && typeof m.lastSeen === 'number') ? m.lastSeen : 0));
+    const pushN = (r.data && r.data.pushSubs && typeof r.data.pushSubs === 'object') ? Object.keys(r.data.pushSubs).length : 0;
+    return '<div class="item">🏠 <b>' + esc(r.code.toUpperCase()) + '</b>' + (mNames ? '　' + esc(mNames) : '') + accessBadge(lastSeen) +
+      '<br><span class="muted">メッセージ ' + r.msgCount + '件 ／ 通知登録 ' + pushN + '件 ／ 更新：' + esc(r.updated) + ' ／ 最終アクセス：' + esc(fmtRel(lastSeen)) + '</span><br>' +
+      '<button class="small" data-room="' + esc(r.code) + '">内容を見る</button></div>';
+  }).join('');
+  list.querySelectorAll('[data-room]').forEach(b=>b.onclick=()=>openRoom(b.dataset.room));
+}
+function renderStats(){
+  const users = collectUsers();
+  if($('userCount'))$('userCount').textContent = users.length;
+  let totalMsg = 0, pushTotal = 0, activeRooms = 0;
+  roomsData.forEach(r=>{
+    totalMsg += r.msgCount || 0;
+    if(r.data && r.data.pushSubs && typeof r.data.pushSubs === 'object')pushTotal += Object.keys(r.data.pushSubs).length;
+    const members = (r.data && r.data.members && typeof r.data.members === 'object') ? r.data.members : {};
+    const lastSeen = Math.max(0, ...Object.values(members).map(m=>(m && typeof m.lastSeen === 'number') ? m.lastSeen : 0));
+    if(lastSeen && Date.now() - lastSeen < 24*60*60*1000)activeRooms++;
+  });
+  if($('totalMsgCount'))$('totalMsgCount').textContent = totalMsg;
+  if($('pushCount'))$('pushCount').textContent = pushTotal;
+  if($('activeRoomCount'))$('activeRoomCount').textContent = activeRooms;
+}
+const _rs = $('roomSearch'); if(_rs)_rs.addEventListener('input', renderRoomList);
+const _us = $('userSearch'); if(_us)_us.addEventListener('input', renderUsers);
 
 async function openRoom(code){
   currentRoom = code;
@@ -108,12 +161,18 @@ async function openRoom(code){
     const msgCount = Array.isArray(d.messages) ? d.messages.length : 0;
     const todoCount = Array.isArray(d.todos) ? d.todos.length : 0;
     const diaryCount = Array.isArray(d.diary) ? d.diary.length : 0;
-    const names = [d.myName, d.partnerName].filter(Boolean).join(' 💕 ') || '—';
+    const members = (d.members && typeof d.members === 'object') ? d.members : {};
+    const memberList = Object.keys(members).map(k=>{
+      const m = members[k] || {};
+      return '👤 ' + esc(m.name || '（名前なし）') + '　' + esc(m.email || '（メール不明）') + accessBadge(m.lastSeen) + '（最終アクセス：' + esc(fmtRel(m.lastSeen)) + '）';
+    });
+    const names = memberList.length ? memberList.join('<br>') : '（メンバー情報なし）';
+    const pushN = (d.pushSubs && typeof d.pushSubs === 'object') ? Object.keys(d.pushSubs).length : 0;
     let mediaCount = '—';
     try{ const ms = await db.collection('couples').doc(code).collection('media').get(); mediaCount = ms.size; }catch(me){ mediaCount = '取得失敗（' + ((me && me.code) || 'unknown') + '）'; }
     $('roomSummary').innerHTML =
-      '<p>名前：' + esc(names) + '</p>' +
-      '<p>メッセージ ' + msgCount + '件 ／ TODO ' + todoCount + '件 ／ 日記 ' + diaryCount + '件 ／ 写真・動画 ' + mediaCount + '件</p>' +
+      '<p>' + names + '</p>' +
+      '<p>メッセージ ' + msgCount + '件 ／ TODO ' + todoCount + '件 ／ 日記 ' + diaryCount + '件 ／ 写真・動画 ' + mediaCount + '件 ／ 通知登録 ' + pushN + '件</p>' +
       '<p class="muted">最終更新：' + esc(fmtTime(d.updatedAt)) + '</p>';
     // 読み取り専用で全文表示（写真は同期されないので含まれません）
     $('roomData').textContent = JSON.stringify(d, null, 2);
@@ -147,6 +206,70 @@ $('deleteRoom').onclick = async ()=>{
     console.warn('delete failed', e);
     showToast('削除できませんでした（' + ((e && e.code) || 'エラー') + '）。権限かネットを確認してね');
   }
+};
+
+// --- 部屋コードの変更 ---
+// 部屋ドキュメントとサブコレクション（media/calls）を新しいコードへコピーしてから、古い方を消す。
+async function copySub(fromDoc, toDoc, sub, nested){
+  const snap = await fromDoc.collection(sub).get();
+  for(const d of snap.docs){
+    await toDoc.collection(sub).doc(d.id).set(d.data());
+    for(const n of (nested || [])){
+      const ns = await d.ref.collection(n).get();
+      for(const nd of ns.docs)await toDoc.collection(sub).doc(d.id).collection(n).doc(nd.id).set(nd.data());
+    }
+  }
+}
+async function deleteSub(docRef, sub, nested){
+  const snap = await docRef.collection(sub).get();
+  for(const d of snap.docs){
+    for(const n of (nested || [])){
+      const ns = await d.ref.collection(n).get();
+      const batch = db.batch();
+      ns.forEach(nd=>batch.delete(nd.ref));
+      if(!ns.empty)await batch.commit();
+    }
+    await d.ref.delete();
+  }
+}
+$('changeRoomCode').onclick = async ()=>{
+  const msgEl = $('changeCodeMsg');
+  const setMsg = t=>{ if(msgEl)msgEl.textContent = t; };
+  if(!currentRoom){ setMsg('まず部屋を選んでね'); return; }
+  const raw = ($('newRoomCode').value || '').trim().toLowerCase();
+  if(!/^[a-z0-9]{4,12}$/.test(raw)){ setMsg('コードは半角英数字4〜12文字で入力してね'); return; }
+  const oldCode = currentRoom;
+  if(raw === oldCode){ setMsg('今のコードと同じです'); return; }
+  if(!confirm('部屋コードを「' + oldCode.toUpperCase() + '」から「' + raw.toUpperCase() + '」に変更しますか？\nデータはそのまま引き継がれますが、ふたりとも新しいコードで参加し直す必要があります。'))return;
+  const btn = $('changeRoomCode'); btn.disabled = true; setMsg('変更中…（データ量によっては少し時間がかかります）');
+  try{
+    const oldRef = db.collection('couples').doc(oldCode);
+    const newRef = db.collection('couples').doc(raw);
+    const oldSnap = await oldRef.get();
+    if(!oldSnap.exists){ setMsg('元の部屋が見つかりませんでした'); btn.disabled = false; return; }
+    const newSnap = await newRef.get();
+    if(newSnap.exists){ setMsg('そのコードは既に使われています。別のコードにしてね'); btn.disabled = false; return; }
+    await newRef.set(oldSnap.data());
+    await copySub(oldRef, newRef, 'media', ['chunks']);
+    await copySub(oldRef, newRef, 'calls', ['callerCandidates', 'calleeCandidates']);
+    const check = await newRef.get();
+    if(!check.exists)throw new Error('copy-verify-failed');
+    await deleteSub(oldRef, 'media', ['chunks']);
+    await deleteSub(oldRef, 'calls', ['callerCandidates', 'calleeCandidates']);
+    await oldRef.delete();
+    // BANリストに古いコードがあれば新しいコードへ付け替える
+    const bi = bans.rooms.map(x=>String(x).toLowerCase()).indexOf(oldCode);
+    if(bi >= 0){ bans.rooms[bi] = raw; try{ await db.collection('config').doc('bans').set({uids: bans.uids, rooms: bans.rooms}); }catch(be){ console.warn('bans update failed', be); } }
+    setMsg('コードを「' + raw.toUpperCase() + '」に変更しました。ふたりに新しいコードを伝えて、参加し直してもらってね。');
+    showToast('部屋コードを変更しました');
+    $('newRoomCode').value = '';
+    await loadRooms();
+    openRoom(raw);
+  }catch(e){
+    console.warn('change code failed', e);
+    setMsg('変更できませんでした（' + ((e && e.code) || 'エラー') + '）。途中で止まった場合、データが両方のコードに残っていることがあります。部屋一覧で確認してね。');
+  }
+  btn.disabled = false;
 };
 
 // ---------- config 管理（メンテナンス・質問・BAN） ----------
@@ -349,14 +472,15 @@ function collectUsers(){
 function renderUsers(){
   const el = $('userList');
   if(!el)return;
-  const users = collectUsers();
-  if(!users.length){ el.innerHTML = '<p class="muted">ユーザー情報はまだありません（部屋のメンバー記録が届くと表示されます）</p>'; return; }
+  const q = ($('userSearch') ? $('userSearch').value.trim().toLowerCase() : '');
+  const users = collectUsers().filter(u=>!q || (u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q) || u.rooms.some(c=>String(c).toLowerCase().includes(q)));
+  if(!users.length){ el.innerHTML = '<p class="muted">' + (q ? '条件に合うユーザーがいません' : 'ユーザー情報はまだありません（部屋のメンバー記録が届くと表示されます）') + '</p>'; return; }
   el.innerHTML = users.map(u=>{
     const banned = bans.uids.includes(u.uid);
-    return '<div class="item">👤 <b>' + esc(u.name || '（名前なし）') + '</b>　' + esc(u.email || '（メール不明）') +
+    return '<div class="item">👤 <b>' + esc(u.name || '（名前なし）') + '</b>　' + esc(u.email || '（メール不明）') + accessBadge(u.lastSeen) +
       (banned ? ' <span class="pill">BAN中</span>' : '') +
       '<br><span class="muted">uid: ' + esc(u.uid) + '</span>' +
-      '<br><span class="muted">部屋：' + u.rooms.map(c=>esc(String(c).toUpperCase())).join('、') + ' ／ 最終アクセス：' + esc(fmtTime(u.lastSeen)) + '</span>' +
+      '<br><span class="muted">部屋：' + u.rooms.map(c=>esc(String(c).toUpperCase())).join('、') + ' ／ 最終アクセス：' + esc(fmtTime(u.lastSeen)) + '（' + esc(fmtRel(u.lastSeen)) + '）</span>' +
       '<br><button class="small secondary" data-user-reset="' + esc(u.email || '') + '" data-user-name="' + esc(u.name || '') + '">リセットメールを送る</button>' +
       '<button class="small ' + (banned ? 'secondary' : 'danger') + '" data-user-ban="' + esc(u.uid) + '">' + (banned ? 'BANを解除する' : 'このユーザーをBANする') + '</button></div>';
   }).join('');
