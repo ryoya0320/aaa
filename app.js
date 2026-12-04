@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-fix5'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-fix6'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -1429,7 +1429,7 @@ function syncAudioUI(){
 }
 
 // --- 送信・入力 ---
-function chatText(){const i=$('chatInput');return i?String(i.innerText||'').replace(/\u00a0/g,' '):''}
+function chatText(){const i=$('chatInput');return i?String(i.value||''):''}
 function autoGrowInput(){const i=$('chatInput');if(!i)return;i.style.height='auto';i.style.height=Math.min(120,i.scrollHeight)+'px'}
 function updateSendBtn(){
   // 文字が入ったら右側のアイコンを「送信」に切り替える（Instagram DM風）
@@ -1444,7 +1444,7 @@ function sendTextMessage(){
   const m={id:uid(),from:myChatId(),who:'me',type:'text',text:t,date:todayStr(),ts:Date.now()};
   if(replyDraft){m.replyTo={id:replyDraft.id,text:replyDraft.text};clearReply()}
   S.messages.push(m);
-  input.textContent='';autoGrowInput();updateSendBtn();
+  input.value='';autoGrowInput();updateSendBtn();
   forceScrollChat=true;renderChat();saveAsync();writeTyping(false);
   sendChatPush(t);
   maybeMarkRead();
@@ -1455,7 +1455,6 @@ $('chatInput').addEventListener('keydown',e=>{
 });
 $('chatInput').addEventListener('input',()=>{autoGrowInput();updateSendBtn();writeTyping(true)});
 $('chatInput').addEventListener('blur',()=>setTimeout(()=>writeTyping(false),300));
-$('chatInput').addEventListener('paste',e=>{e.preventDefault();const text=((e.clipboardData||window.clipboardData).getData('text')||'');document.execCommand('insertText',false,text)});
 function openFilePicker(kind){
   if(!S.linked||!getRoomId()||!auth||!auth.currentUser){showToast('写真・動画の送信にはログインと連携が必要です');return}
   const f=$('chatFile');if(!f)return;
