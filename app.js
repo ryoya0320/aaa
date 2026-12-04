@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-fix2'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-fix3'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -346,6 +346,20 @@ async function ensurePushRegistration(force){
     if(!force&&now-lastEnsurePushAt<15000)return;
     lastEnsurePushAt=now;
     const reg=await registerSW();
+    // 自己修復（1回だけ）：古い購読は、前のURLで作られたものだと Apple が受理しても端末に表示されないことがある。
+    // 今のURLで購読を作り直すため、既存の購読を破棄して取り直す。
+    if(!localStorage.getItem('eternity_push_repaired_fix3')){
+      localStorage.setItem('eternity_push_repaired_fix3','1');
+      const oldSub=await reg.pushManager.getSubscription();
+      if(oldSub){
+        try{await oldSub.unsubscribe()}catch(e){}
+        if(S.pushSubs&&typeof S.pushSubs==='object'){
+          for(const k in S.pushSubs){if(S.pushSubs[k]&&S.pushSubs[k].endpoint===oldSub.endpoint)delete S.pushSubs[k]}
+        }
+        await registerPushSubscription();
+        return;
+      }
+    }
     const sub=await reg.pushManager.getSubscription();
     if(!sub){await registerPushSubscription();return}
     const subJson=sub.toJSON?sub.toJSON():JSON.parse(JSON.stringify(sub));
@@ -411,6 +425,24 @@ function maybeRegisterPush(){
   if(!auth||!auth.currentUser||!S.linked||!getRoomId())return;
   if(Notification.permission==='granted')registerPushSubscription();
   updatePushUI();
+}
+async function repairPushSubscription(){
+  // 購読を破棄して今のURLで作り直す（手動ボタン用）
+  if(!pushSupported())return false;
+  try{
+    const reg=await registerSW();
+    const oldSub=await reg.pushManager.getSubscription();
+    if(oldSub){
+      try{await oldSub.unsubscribe()}catch(e){}
+      if(S.pushSubs&&typeof S.pushSubs==='object'){
+        for(const k in S.pushSubs){if(S.pushSubs[k]&&S.pushSubs[k].endpoint===oldSub.endpoint)delete S.pushSubs[k]}
+      }
+    }
+    pushSubSaved=false;
+    const ok=await registerPushSubscription();
+    if(ok){localStorage.setItem('eternity_push_repaired_fix3','1')}
+    return ok;
+  }catch(e){console.warn('repair push failed',e);return false}
 }
 function partnerPushSubscription(){
   if(!S.pushSubs||typeof S.pushSubs!=='object')return null;
@@ -2437,7 +2469,15 @@ if($('syncRetryBtn'))$('syncRetryBtn').onclick=async()=>{
   startConfigListeners();
   startSync();
 };
-if($('pushTest'))$('pushTest').onclick=sendTestPush;
+if($('pushTest'))$('pushRepair').onclick=async()=>{
+  const btn=$('pushRepair');btn.disabled=true;
+  set('pushTestResult','通知を登録し直しています…');
+  const ok=await repairPushSubscription();
+  btn.disabled=false;
+  if(ok){set('pushTestResult','登録し直しました。続けて「通知テスト」で届くか試してね')}
+  else{set('pushTestResult','登録し直せませんでした。通知の許可とログインを確認してね')}
+};
+$('pushTest').onclick=sendTestPush;
 applyInviteFromUrl();
 if(!auth)startConfigListeners(); // authがある場合は onAuthStateChanged 側で開始する（ログイン確定前の permission-denied を避ける）
 applyAccessState();
