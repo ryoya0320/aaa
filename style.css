@@ -276,3 +276,7 @@ button:disabled{opacity:.55}
 .call-round.ctrl.off{background:#f5f5f5}
 .call-round.ctrl.off svg{filter:invert(.85)}
 @keyframes callpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+
+/* もっとタブのカテゴリ見出し */
+.more-group{font-size:15px;font-weight:800;color:#b04a63;margin:22px 4px 4px;letter-spacing:.02em}
+.more-group:first-child{margin-top:2px}

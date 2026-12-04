@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=20261204b"></head>
+<link rel="stylesheet" href="style.css?v=20261205e"></head>
 <body>
 <div id="toast" class="toast" role="status"></div>
 <div id="confettiLayer" aria-hidden="true"></div>
@@ -214,12 +214,15 @@
 </section>
 <!-- MORE -->
 <section class="page" id="page-more">
+<div class="more-group">💬 ふたりの毎日</div>
 <div class="card"><h2>❓ ふたりの質問</h2>
 <p class="muted">ふたりタイム <input type="time" id="futariTime" value="21:00" style="width:auto;display:inline-block"> になったら、今日の質問が開くよ。アプリを開いていると、時間になったら通知でお知らせするよ。</p>
 <p id="qLock" class="muted"></p><p id="qText"></p><button class="secondary" id="nextQ">別の質問にする</button>
 <input id="qAnswer" placeholder="あなたの回答"><button id="saveQ">回答を保存する</button><p id="qPartnerState" class="muted"></p><div id="qHistory"></div></div>
 <div class="card"><h2>📣 今日のふたりへの一言</h2><input id="dailyWord" placeholder="例：今日もありがとう、大好きだよ">
 <button id="saveWord">一言を保存する</button><p id="wordSaved" class="muted"></p></div>
+
+<div class="more-group">👤 プロフィールとアカウント</div>
 <div class="card"><h2>✏️ プロフィール編集</h2>
 <div class="row"><div><label>自分の名前</label><input id="pfMyName" placeholder="あなた"></div><div><label>自分の誕生日</label><input type="date" id="pfMyBirth"></div></div>
 <label>付き合った日</label><input type="date" id="pfAnniv">
@@ -227,21 +230,6 @@
 <label>アバター（タップで選べるよ。相手の画面にも表示されます）</label><div id="avatarGrid" class="avatar-grid"></div>
 <label>今日のふたりへの一言</label><input id="pfWord" placeholder="例：今日もありがとう、大好きだよ">
 <button id="saveProfileSettings">プロフィールを保存する</button><p id="pfMsg" class="muted"></p></div>
-<div class="card"><h2>🔗 ふたりの連携</h2>
-<p class="muted">連携はとっても簡単です。どちらか一方が「招待リンクを作る」を押して、もう一方にリンクを送るだけ。リンクを開くだけで連携できます。</p>
-<h3>招待する方（つくる側）</h3>
-<button id="createInvite">招待リンクを作る</button>
-<div id="inviteBox" class="hidden">
-<p>招待リンク：<span id="inviteLink" style="word-break:break-all"></span></p>
-<button class="secondary" id="copyInvite">招待リンクをコピー</button>
-<p>招待コード：<b id="roomCode" style="font-size:22px">------</b></p>
-<p class="muted">このリンクかコードをパートナーに送ってね。リンクを開くだけで連携できます。</p>
-</div>
-<h3>招待される方（参加する側）</h3>
-<input id="joinCode" placeholder="招待コード（6文字）を入力"><button id="joinRoom">コードで参加する</button>
-<p id="linkMsg" class="muted"></p>
-<button class="small danger" id="unlink">連携を解除する</button>
-<p class="muted">※連携すると、Firebase（Google）を使って2台のスマホで同期します。つくる側は何も入力しません。参加する側だけがコードを1回入れます。</p></div>
 <div class="card"><h2>👤 アカウント（ログイン）</h2>
 <p id="authStatus" class="muted">ログインしていません</p>
 <div id="authOut">
@@ -278,6 +266,23 @@
 </div>
 <p class="muted">パスワードはハッシュ化（元に戻せない形）して保存されているので、管理者も含めて誰も見ることはできません。忘れたときは再設定メールから新しいパスワードを作ってね。</p>
 <p class="muted">同期を使うにはログインが必要です。ログインしなくても、この端末だけで今まで通り使えます。</p></div>
+
+<div class="more-group">🔗 連携と同期</div>
+<div class="card"><h2>🔗 ふたりの連携</h2>
+<p class="muted">連携はとっても簡単です。どちらか一方が「招待リンクを作る」を押して、もう一方にリンクを送るだけ。リンクを開くだけで連携できます。</p>
+<h3>招待する方（つくる側）</h3>
+<button id="createInvite">招待リンクを作る</button>
+<div id="inviteBox" class="hidden">
+<p>招待リンク：<span id="inviteLink" style="word-break:break-all"></span></p>
+<button class="secondary" id="copyInvite">招待リンクをコピー</button>
+<p>招待コード：<b id="roomCode" style="font-size:22px">------</b></p>
+<p class="muted">このリンクかコードをパートナーに送ってね。リンクを開くだけで連携できます。</p>
+</div>
+<h3>招待される方（参加する側）</h3>
+<input id="joinCode" placeholder="招待コード（6文字）を入力"><button id="joinRoom">コードで参加する</button>
+<p id="linkMsg" class="muted"></p>
+<button class="small danger" id="unlink">連携を解除する</button>
+<p class="muted">※連携すると、Firebase（Google）を使って2台のスマホで同期します。つくる側は何も入力しません。参加する側だけがコードを1回入れます。</p></div>
 <div class="card"><h2>🔄 同期</h2>
 <p id="syncStatusCard">同期：オフライン（この端末だけに保存）</p>
 <p class="muted">ふたりの共有ルームは、つくる側が作った1つの招待コードです。参加する側は招待リンクを開くか、コードを1回入れるだけ。ログインして連携すると、チャットやカレンダーなどの変更が数秒で相手にも届きます。写真（アルバム）は大きすぎて同期できないので、この端末だけに残ります。同期がうまくいかないときも、この端末では今まで通り使えます。</p>
@@ -294,6 +299,8 @@
 <div class="diag-row"><span class="diag-label">通知の送信結果</span><span class="diag-value" id="diagPushResult">—</span></div>
 <div class="diag-row"><span class="diag-label">アプリの版</span><span class="diag-value" id="diagVersion">—</span></div>
 <p class="muted">「通知（相手）：まだ登録なし」のときは、相手のスマホで、ホーム画面のアイコンから開いてログインし、通知を有効にしてもらってね。「同期エラー：permission-denied」が出たら、「同期をやり直す」を押すか、ログインし直してみてね。</p></div>
+
+<div class="more-group">🔔 通知</div>
 <div class="card"><h2>🔔 通知</h2>
 <p class="muted">プッシュ通知を有効にすると、アプリを閉じていてもパートナーからのメッセージが届くよ。iPhoneでは、ホーム画面に追加して開いた場合のみ通知が届きます（iOS 16.4以降）。下のローカル通知はこの端末だけのお知らせだよ。</p>
 <p class="muted hidden" id="iosPushHint">📱 通知はホーム画面のアイコンから開いたときだけ届くよ。Safariで開いている場合は、共有ボタンから「ホーム画面に追加」して、そのアイコンから開いてね。</p>
@@ -305,12 +312,20 @@
 <div class="notif-row"><label><input type="checkbox" id="notifDaily" checked> ふたりタイムの質問（毎日）</label></div>
 <div class="notif-row"><label><input type="checkbox" id="notifAnni" checked> 記念日・誕生日の前日と当日</label></div>
 <h3>通知センター</h3><div id="notifCenter"></div></div>
+
+<div class="more-group">💾 データ</div>
 <div class="card"><h2>💾 データ管理</h2>
 <button id="exportData">共有データを書き出し（コピー）</button><button class="secondary" id="downloadData">ダウンロード</button>
 <textarea id="importText" placeholder="相手からもらった共有データをここに貼る"></textarea>
 <button id="importData">読み込んで共有する</button><p id="ioMsg" class="muted"></p>
 <button id="sampleData">サンプルで試す</button><button class="danger" id="resetData">データをリセット</button>
 <p class="muted">このアプリはオリジナルのカップルアプリです。Between / COUPPLYなどの他社アプリとは関係ありません。</p></div>
+</section>
+<div class="more-group">⚙️ アプリ</div>
+<div class="card"><h2>🔄 アプリの更新</h2>
+<p class="muted">新しい版が出ているのに画面が古いままのときは、このボタンで最新版に更新できます。データは消えません。</p>
+<p class="muted">現在の版：<span id="appVersionText">—</span></p>
+<button id="forceUpdate">アプリを更新する</button><p id="updateMsg" class="muted"></p></div>
 </section>
 </main>
 <nav class="bottomnav" aria-label="タブバー">
@@ -352,4 +367,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="app.js?v=20261204b"></script></body></html>
+<script src="app.js?v=20261205e"></script></body></html>

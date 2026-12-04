@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-04-avatar'; // アプリの版（状態チェックに表示。更新したらここも変える）
+const APP_VERSION='2026-12-05-settings'; // アプリの版（状態チェックに表示。更新したらここも変える）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -256,6 +256,7 @@ function writeDiagRows(){
   set('diagPushPartner',partnerPushSubscription()?'登録あり':'まだ登録なし');
   set('diagPushResult',lastPushResult?((lastPushResult.ok?'成功':'失敗：'+lastPushResult.detail)+'（'+fmtHHMM(lastPushResult.at)+'）'):'まだ送信していません');
   set('diagVersion',APP_VERSION);
+  set('appVersionText',APP_VERSION);
   updateIosHint();
 }
 let lastPushStateRefreshAt=0;
@@ -2362,6 +2363,24 @@ if($('notifMsg'))$('notifMsg').onchange=e=>{S.notif.msg=e.target.checked;saveLoc
 if($('notifDaily'))$('notifDaily').onchange=e=>{S.notif.daily=e.target.checked;saveLocal()};
 if($('notifAnni'))$('notifAnni').onchange=e=>{S.notif.anni=e.target.checked;saveLocal()};
 if($('futariTime'))$('futariTime').onchange=e=>{S.futariTime=e.target.value||'21:00';saveLocal();renderQ();showToast('ふたりタイムを'+S.futariTime+'にしたよ')};
+$('forceUpdate').onclick=async()=>{
+  const btn=$('forceUpdate');
+  btn.disabled=true;
+  set('updateMsg','更新中…（数秒かかります）');
+  try{
+    if('serviceWorker' in navigator){
+      const regs=await navigator.serviceWorker.getRegistrations();
+      for(const r of regs){ try{ await r.unregister(); }catch(e){} }
+    }
+    if('caches' in window){
+      const keys=await caches.keys();
+      for(const k of keys){ try{ await caches.delete(k); }catch(e){} }
+    }
+  }catch(e){ console.warn('force update cleanup failed',e); }
+  const url=new URL(location.href);
+  url.searchParams.set('u',String(Date.now()));
+  location.replace(url.toString());
+};
 if($('syncNow'))$('syncNow').onclick=()=>{if(!S.linked){showToast('まず招待リンクかコードで連携してね');return}if(!auth||!auth.currentUser){showToast('同期するにはログインしてね');return}if(!firebaseReady){showToast('Firebaseに接続できません。この端末だけで使えます');return}pushToFirestore().then(()=>{showToast('同期しました ✓');startSync()}).catch(e=>showToast('同期できませんでした（'+((e&&e.code)||'エラー')+'）'))};
 if($('syncRetryBtn'))$('syncRetryBtn').onclick=async()=>{
   if(!S.linked){showToast('まず招待リンクかコードで連携してね');return}
