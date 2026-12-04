@@ -131,9 +131,11 @@ function renderRoomList(){
     const pushN = (r.data && r.data.pushSubs && typeof r.data.pushSubs === 'object') ? Object.keys(r.data.pushSubs).length : 0;
     return '<div class="item">🏠 <b>' + esc(mNames) + '　' + esc(r.code.toUpperCase()) + '</b>' + accessBadge(lastSeen) +
       '<br><span class="muted">メッセージ ' + r.msgCount + '件 ／ 通知登録 ' + pushN + '件 ／ 更新：' + esc(r.updated) + ' ／ 最終アクセス：' + esc(fmtRel(lastSeen)) + '</span><br>' +
-      '<button class="small" data-room="' + esc(r.code) + '">内容を見る</button></div>';
+      '<button class="small" data-room="' + esc(r.code) + '">内容を見る</button>' +
+      '<button class="small danger" data-room-del="' + esc(r.code) + '">削除</button></div>';
   }).join('');
   list.querySelectorAll('[data-room]').forEach(b=>b.onclick=()=>openRoom(b.dataset.room));
+  list.querySelectorAll('[data-room-del]').forEach(b=>b.onclick=()=>deleteRoomCompletely(b.dataset.roomDel));
 }
 function renderStats(){
   const users = collectUsers();
@@ -189,12 +191,14 @@ async function openRoom(code){
 
 $('closeDetail').onclick = ()=>{ currentRoom = null; $('roomDetailCard').classList.add('hidden'); };
 $('reloadRooms').onclick = ()=>loadRooms();
-$('deleteRoom').onclick = async ()=>{
-  if(!currentRoom)return;
-  if(!confirm('部屋「' + currentRoom.toUpperCase() + '」を削除しますか？\nメッセージや日記など、この部屋のデータがすべて消えます。元に戻せません。'))return;
+async function deleteRoomCompletely(code){
+  if(!code)return;
+  if(!confirm('部屋「' + String(code).toUpperCase() + '」を削除しますか？\nメッセージや日記など、この部屋のデータがすべて消えます。元に戻せません。'))return;
+  if(!confirm('本当に削除しますか？（確認2回目）\n対象：' + String(code).toUpperCase()))return;
   try{
-    // 写真・動画のサブコレクション（media とその chunks）も一緒に消す
-    const mediaSnap = await db.collection('couples').doc(currentRoom).collection('media').get();
+    const roomRef = db.collection('couples').doc(code);
+    // 写真・動画（media と chunks）を消す
+    const mediaSnap = await roomRef.collection('media').get();
     for(const md of mediaSnap.docs){
       const chunkSnap = await md.ref.collection('chunks').get();
       const batch = db.batch();
@@ -202,16 +206,27 @@ $('deleteRoom').onclick = async ()=>{
       batch.delete(md.ref);
       await batch.commit();
     }
-    await db.collection('couples').doc(currentRoom).delete();
+    // 通話（calls と候補サブコレクション）を消す
+    const callSnap = await roomRef.collection('calls').get();
+    for(const cd of callSnap.docs){
+      for(const sub of ['callerCandidates','calleeCandidates']){
+        const candSnap = await cd.ref.collection(sub).get();
+        const batch = db.batch();
+        candSnap.forEach(x=>batch.delete(x.ref));
+        await batch.commit();
+      }
+      await cd.ref.delete();
+    }
+    await roomRef.delete();
     showToast('部屋を削除しました');
-    $('roomDetailCard').classList.add('hidden');
-    currentRoom = null;
+    if(currentRoom === code){ $('roomDetailCard').classList.add('hidden'); currentRoom = null; }
     loadRooms();
   }catch(e){
-    console.warn('delete failed', e);
+    console.warn('delete room failed', e);
     showToast('削除できませんでした（' + ((e && e.code) || 'エラー') + '）。権限かネットを確認してね');
   }
-};
+}
+$('deleteRoom').onclick = ()=>{ if(currentRoom)deleteRoomCompletely(currentRoom); };
 
 // --- 部屋コードの変更 ---
 // 部屋ドキュメントとサブコレクション（media/calls）を新しいコードへコピーしてから、古い方を消す。
@@ -487,10 +502,32 @@ function renderUsers(){
       '<br><span class="muted">uid: ' + esc(u.uid) + '</span>' +
       '<br><span class="muted">部屋：' + u.rooms.map(c=>esc(String(c).toUpperCase())).join('、') + ' ／ 最終アクセス：' + esc(fmtTime(u.lastSeen)) + '（' + esc(fmtRel(u.lastSeen)) + '）</span>' +
       '<br><button class="small secondary" data-user-reset="' + esc(u.email || '') + '" data-user-name="' + esc(u.name || '') + '">リセットメールを送る</button>' +
-      '<button class="small ' + (banned ? 'secondary' : 'danger') + '" data-user-ban="' + esc(u.uid) + '">' + (banned ? 'BANを解除する' : 'このユーザーをBANする') + '</button></div>';
+      '<button class="small ' + (banned ? 'secondary' : 'danger') + '" data-user-ban="' + esc(u.uid) + '">' + (banned ? 'BANを解除する' : 'このユーザーをBANする') + '</button>' +
+      '<button class="small danger" data-user-del="' + esc(u.uid) + '" data-user-name="' + esc(u.name || '') + '">記録を削除</button></div>';
   }).join('');
   el.querySelectorAll('[data-user-reset]').forEach(b=>b.onclick=()=>sendResetMail(b.dataset.userReset, b.dataset.userName));
   el.querySelectorAll('[data-user-ban]').forEach(b=>b.onclick=()=>toggleBanUid(b.dataset.userBan));
+  el.querySelectorAll('[data-user-del]').forEach(b=>b.onclick=()=>deleteUserRecord(b.dataset.userDel, b.dataset.userName));
+}
+async function deleteUserRecord(uid, name){
+  if(!uid)return;
+  const label = name ? '「' + name + '」さん' : 'このユーザー';
+  if(!confirm(label + ' の記録を、すべての部屋から削除しますか？\n（メンバー記録・通知登録・既読が消え、一覧からも消えます。ログイン用のアカウント自体は残ります）'))return;
+  if(!confirm('本当に削除しますか？（確認2回目）'))return;
+  const del = firebase.firestore.FieldValue.delete();
+  let done = 0, failed = 0;
+  for(const r of roomsData){
+    const d = r.data || {};
+    const has = (d.members && d.members[uid]) || (d.pushSubs && d.pushSubs[uid]) || (d.lastRead && d.lastRead[uid]);
+    if(!has)continue;
+    try{
+      await db.collection('couples').doc(r.code).update({ ['members.' + uid]: del, ['pushSubs.' + uid]: del, ['lastRead.' + uid]: del });
+      done++;
+    }catch(e){ console.warn('delete user record failed', r.code, e); failed++; }
+  }
+  if(bans.uids.includes(uid)){ bans.uids = bans.uids.filter(x=>x !== uid); saveBans(); }
+  showToast(failed ? ('一部の部屋で削除できませんでした（成功 ' + done + ' 部屋）') : 'ユーザーの記録を削除しました');
+  loadRooms();
 }
 async function sendResetMail(email, name){
   const msgEl = $('userMsg');
