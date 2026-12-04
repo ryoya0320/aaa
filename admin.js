@@ -121,10 +121,15 @@ function renderRoomList(){
   if(!rows.length){ list.innerHTML = '<p class="muted">' + (q ? '条件に合う部屋がありません' : '部屋はまだありません') + '</p>'; return; }
   list.innerHTML = rows.map(r=>{
     const members = (r.data && r.data.members && typeof r.data.members === 'object') ? r.data.members : {};
-    const mNames = Object.values(members).map(m=>(m && m.name) || (m && m.email) || '（名前なし）').join(' 💕 ');
-    const lastSeen = Math.max(0, ...Object.values(members).map(m=>(m && typeof m.lastSeen === 'number') ? m.lastSeen : 0));
+    const mVals = Object.values(members);
+    let mNames = mVals.map(m=>(m && m.name) || '').filter(Boolean).join('＆');
+    if(!mNames){
+      const legacy = [(r.data && r.data.myName) || '', (r.data && r.data.partnerName) || ''].filter(Boolean).join('＆');
+      mNames = legacy || mVals.map(m=>(m && m.email) || '').filter(Boolean).join('＆') || '（名前なし）';
+    }
+    const lastSeen = Math.max(0, ...mVals.map(m=>(m && typeof m.lastSeen === 'number') ? m.lastSeen : 0));
     const pushN = (r.data && r.data.pushSubs && typeof r.data.pushSubs === 'object') ? Object.keys(r.data.pushSubs).length : 0;
-    return '<div class="item">🏠 <b>' + esc(r.code.toUpperCase()) + '</b>' + (mNames ? '　' + esc(mNames) : '') + accessBadge(lastSeen) +
+    return '<div class="item">🏠 <b>' + esc(mNames) + '　' + esc(r.code.toUpperCase()) + '</b>' + accessBadge(lastSeen) +
       '<br><span class="muted">メッセージ ' + r.msgCount + '件 ／ 通知登録 ' + pushN + '件 ／ 更新：' + esc(r.updated) + ' ／ 最終アクセス：' + esc(fmtRel(lastSeen)) + '</span><br>' +
       '<button class="small" data-room="' + esc(r.code) + '">内容を見る</button></div>';
   }).join('');
@@ -512,6 +517,9 @@ document.querySelectorAll('#adminNav [data-sec]').forEach(b=>{
   b.onclick = ()=>{
     document.querySelectorAll('#adminNav [data-sec]').forEach(x=>x.classList.toggle('active', x === b));
     document.querySelectorAll('.admin-sec').forEach(sec=>sec.classList.toggle('active', sec.id === 'sec-' + b.dataset.sec));
+    if(b.dataset.sec === 'rooms')renderRoomList();
+    if(b.dataset.sec === 'users'){ renderUsers(); }
+    if(b.dataset.sec === 'dashboard')renderRecentUsers();
     window.scrollTo(0, 0);
   };
 });
