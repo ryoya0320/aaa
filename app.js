@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-autoupdate2'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-fix2'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -64,7 +64,38 @@ function myUid(){return S.uid||''}
 function partnerUid(){
   const me=myUid();
   const pick=o=>{if(!o||typeof o!=='object')return '';for(const k in o){if(k&&k!==me)return k}return ''};
-  return pick(S.members)||pick(S.pushSubs)||pick(S.lastRead)||'';
+  // members の中から「自分のメールアドレスとは違う人」で、最終アクセスが一番新しい人を相手とする。
+  // 同じ人が複数のuidで残っている（ログイン方法を変えた等）と、古い記録（名前が空など）を掴んでしまうため。
+  const myEmail=(auth&&auth.currentUser&&auth.currentUser.email)||'';
+  ensureMembers();
+  let best='',bestSeen=-1;
+  for(const k in S.members){
+    if(!k||k===me)continue;
+    const m=S.members[k];if(!m||typeof m!=='object')continue;
+    if(myEmail&&m.email&&m.email===myEmail)continue;
+    const seen=typeof m.lastSeen==='number'?m.lastSeen:0;
+    if(seen>bestSeen){bestSeen=seen;best=k}
+  }
+  if(best)return best;
+  return pick(S.pushSubs)||pick(S.lastRead)||'';
+}
+// 同じメールアドレスで複数のuid記録が残っていたら、一番新しいものだけ残す（部屋の掃除）
+function pruneMembers(){
+  ensureMembers();
+  const byEmail={};
+  for(const k in S.members){
+    const m=S.members[k];if(!m||typeof m!=='object')continue;
+    const em=m.email||'';if(!em)continue;
+    const seen=typeof m.lastSeen==='number'?m.lastSeen:0;
+    if(!byEmail[em]||seen>byEmail[em].seen)byEmail[em]={uid:k,seen};
+  }
+  let changed=false;
+  for(const k in S.members){
+    const m=S.members[k];if(!m||typeof m!=='object')continue;
+    const em=m.email||'';if(!em)continue;
+    if(byEmail[em]&&byEmail[em].uid!==k){delete S.members[k];changed=true}
+  }
+  return changed;
 }
 function myDisplayName(){const m=myUid();return S.myName||(m&&S.members&&S.members[m]&&S.members[m].name)||'あなた'}
 function partnerDisplayName(){const p=partnerUid();return (p&&S.members&&S.members[p]&&S.members[p].name)||S.partnerName||'パートナー'}
@@ -362,7 +393,13 @@ async function registerPushSubscription(){
     if(!sub)return false;
     const subJson=sub.toJSON?sub.toJSON():JSON.parse(JSON.stringify(sub));
     if(!S.pushSubs||typeof S.pushSubs!=='object')S.pushSubs={};
-    if(JSON.stringify(S.pushSubs[S.uid])!==JSON.stringify(subJson)){S.pushSubs[S.uid]=subJson;save();}
+    let subChanged=false;
+    if(JSON.stringify(S.pushSubs[S.uid])!==JSON.stringify(subJson)){S.pushSubs[S.uid]=subJson;subChanged=true}
+    // 同じ端末（同じendpoint）の古いuidの購読が残っていたら消す（自分宛て・二重送信の防止）
+    for(const k in S.pushSubs){
+      if(k!==S.uid&&S.pushSubs[k]&&S.pushSubs[k].endpoint&&subJson.endpoint&&S.pushSubs[k].endpoint===subJson.endpoint){delete S.pushSubs[k];subChanged=true}
+    }
+    if(subChanged)save();
     pushSubSaved=true;updatePushUI();refreshMyPushState(true);
     return true;
   }catch(e){console.warn('push subscription failed',e);updatePushUI();refreshMyPushState(true);return false}
@@ -377,6 +414,8 @@ function maybeRegisterPush(){
 }
 function partnerPushSubscription(){
   if(!S.pushSubs||typeof S.pushSubs!=='object')return null;
+  const p=partnerUid();
+  if(p&&S.pushSubs[p])return S.pushSubs[p];
   for(const uidKey in S.pushSubs){
     if(uidKey!==S.uid&&S.pushSubs[uidKey])return S.pushSubs[uidKey];
   }
@@ -474,6 +513,7 @@ function touchMember(){
   if(!auth||!auth.currentUser||!S.uid)return;
   // 自分の名前・誕生日は自分のメンバー記録に書く（相手の端末はここから読む）
   S.members[S.uid]={email:auth.currentUser.email||'',name:S.myName||'',birth:S.myBirth||'',avatar:S.myAvatar||'',lastSeen:Date.now()};
+  pruneMembers();
   seedMoodMigration();
 }
 function mergeMembers(remote){
@@ -486,6 +526,7 @@ function mergeMembers(remote){
     const lSeen=(l&&typeof l.lastSeen==='number')?l.lastSeen:0;
     if(!l||rSeen>lSeen){S.members[k]={email:typeof r.email==='string'?r.email:'',name:typeof r.name==='string'?r.name:'',birth:typeof r.birth==='string'?r.birth:'',avatar:typeof r.avatar==='string'?r.avatar:'',lastSeen:rSeen};changed=true}
   }
+  if(pruneMembers())changed=true;
   return changed;
 }
 function mergeMoodByUid(remote){
