@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-fix4'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-fix5'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -475,7 +475,7 @@ async function sendChatPush(text){
 // config/questions {list, todayOverride} / config/app {maintenance, message} / config/bans {uids, rooms}
 const OWNER_EMAIL='r3815027@gmail.com';
 let appConfig={maintenance:false,message:''};
-let banConfig={uids:[],rooms:[]};
+let banConfig={uids:[],rooms:[],uidUntil:{}};
 let configUnsubs=[];
 let configRetryTimer=null;
 let remoteQ=null; // 管理画面で保存された質問リスト {list, todayOverride}
@@ -502,6 +502,7 @@ function isBanned(){
   if(isOwner())return false; // 管理者はBANされない
   const uid=S.uid||(auth&&auth.currentUser?auth.currentUser.uid:'');
   if(uid&&banConfig.uids.includes(uid))return true;
+  if(uid&&banConfig.uidUntil&&typeof banConfig.uidUntil[uid]==='number'&&banConfig.uidUntil[uid]>Date.now())return true; // 一時BAN（期限内のみ）
   const room=getRoomId();
   if(room&&banConfig.rooms.map(r=>String(r).toLowerCase()).includes(room))return true;
   return false;
@@ -528,7 +529,7 @@ function startConfigListeners(){
   },onErr));
   configUnsubs.push(db.collection('config').doc('bans').onSnapshot(snap=>{
     const d=snap.exists?snap.data():{};
-    banConfig={uids:Array.isArray(d&&d.uids)?d.uids.filter(x=>typeof x==='string'):[],rooms:Array.isArray(d&&d.rooms)?d.rooms.filter(x=>typeof x==='string').map(x=>x.toLowerCase()):[]};
+    banConfig={uids:Array.isArray(d&&d.uids)?d.uids.filter(x=>typeof x==='string'):[],rooms:Array.isArray(d&&d.rooms)?d.rooms.filter(x=>typeof x==='string').map(x=>x.toLowerCase()):[],uidUntil:(d&&d.uidUntil&&typeof d.uidUntil==='object'&&!Array.isArray(d.uidUntil))?d.uidUntil:{}};
     applyAccessState();
   },onErr));
   configUnsubs.push(db.collection('config').doc('questions').onSnapshot(snap=>{

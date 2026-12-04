@@ -8,7 +8,7 @@ let db = null, auth = null, currentRoom = null;
 let roomsData = [];
 let maint = {maintenance:false, message:''};
 let qDoc = null; // config/questions {list, todayOverride}。null = まだ保存されていない
-let bans = {uids:[], rooms:[]};
+let bans = {uids:[], rooms:[], uidUntil:{}};
 
 function showToast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3000)}
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
@@ -171,9 +171,9 @@ async function openRoom(code){
     const members = (d.members && typeof d.members === 'object') ? d.members : {};
     const memberList = Object.keys(members).map(k=>{
       const m = members[k] || {};
-      return '👤 ' + esc(m.name || '（名前なし）') + '　' + esc(m.email || '（メール不明）') + accessBadge(m.lastSeen) + '（最終アクセス：' + esc(fmtRel(m.lastSeen)) + '）';
+      return '<div class="item">👤 ' + esc(m.name || '（名前なし）') + '　' + esc(m.email || '（メール不明）') + accessBadge(m.lastSeen) + '（最終アクセス：' + esc(fmtRel(m.lastSeen)) + '）' + tempBanButtonsHtml(k, m.name) + '</div>';
     });
-    const names = memberList.length ? memberList.join('<br>') : '（メンバー情報なし）';
+    const names = memberList.length ? memberList.join('') : '（メンバー情報なし）';
     const pushN = (d.pushSubs && typeof d.pushSubs === 'object') ? Object.keys(d.pushSubs).length : 0;
     let mediaCount = '—';
     try{ const ms = await db.collection('couples').doc(code).collection('media').get(); mediaCount = ms.size; }catch(me){ mediaCount = '取得失敗（' + ((me && me.code) || 'unknown') + '）'; }
@@ -181,6 +181,22 @@ async function openRoom(code){
       '<p>' + names + '</p>' +
       '<p>メッセージ ' + msgCount + '件 ／ TODO ' + todoCount + '件 ／ 日記 ' + diaryCount + '件 ／ 写真・動画 ' + mediaCount + '件 ／ 通知登録 ' + pushN + '件</p>' +
       '<p class="muted">最終更新：' + esc(fmtTime(d.updatedAt)) + '</p>';
+    wireTempBanButtons($('roomSummary'));
+    // メッセージ一覧（新しい順ではなく、時系列で最新200件）
+    const msgs = Array.isArray(d.messages) ? d.messages : [];
+    const nameOf = uidKey=>{ const mm = members[uidKey] || {}; return mm.name || '（名前なし）'; };
+    const msgBody = m=>{
+      if(m.type === 'call')return '📞 ' + (m.callKind === 'video' ? 'ビデオ通話' : '通話') + '（' + esc(m.outcome || '') + (m.durationSec ? ' ' + Math.floor(m.durationSec / 60) + ':' + String(m.durationSec % 60).padStart(2, '0') : '') + '）';
+      if(m.type === 'photo')return '📷 写真';
+      if(m.type === 'video')return '🎬 動画';
+      if(m.type === 'audio')return '🎤 音声メッセージ' + (m.duration ? '（' + m.duration + '秒）' : '');
+      return esc(m.text || '');
+    };
+    const mv = $('roomMessages');
+    if(mv){
+      mv.innerHTML = msgs.length ? msgs.slice(-200).map(m=>'<div class="msg-line"><span class="muted">' + esc(m.ts ? fmtTime(m.ts) : (m.date || '')) + '</span> <b>' + esc(nameOf(m.from)) + '</b>：' + msgBody(m) + (m.replyTo ? ' <span class="muted">（返信）</span>' : '') + '</div>').join('') : '<p class="muted">メッセージはまだありません</p>';
+      mv.scrollTop = mv.scrollHeight;
+    }
     // 読み取り専用で全文表示（写真は同期されないので含まれません）
     $('roomData').textContent = JSON.stringify(d, null, 2);
   }catch(e){
@@ -317,7 +333,7 @@ async function loadConfig(){
     }else qDoc = null;
     renderQuestions();
     const bd = banSnap.exists ? (banSnap.data() || {}) : {};
-    bans = {uids: Array.isArray(bd.uids) ? bd.uids : [], rooms: Array.isArray(bd.rooms) ? bd.rooms : []};
+    bans = {uids: Array.isArray(bd.uids) ? bd.uids : [], rooms: Array.isArray(bd.rooms) ? bd.rooms : [], uidUntil: (bd.uidUntil && typeof bd.uidUntil === 'object' && !Array.isArray(bd.uidUntil)) ? bd.uidUntil : {}};
     renderBans();
   }catch(e){
     console.warn('loadConfig failed', e);
@@ -432,7 +448,8 @@ function renderBanRooms(){
         '<br><span class="muted">uid: ' + esc(uidKey) + ' ／ 最終アクセス：' + esc(fmtTime(m.lastSeen)) + '</span>' +
         (banned ? ' <span class="pill">BAN中</span>' : '') +
         '<br><button class="small secondary" data-reset-email="' + esc(m.email || '') + '" data-reset-name="' + esc(m.name || '') + '">リセットメールを送る</button>' +
-        '<button class="small ' + (banned ? 'secondary' : 'danger') + '" data-ban-uid="' + esc(uidKey) + '">' + (banned ? 'BANを解除する' : 'このユーザーをBANする') + '</button></div>';
+        '<button class="small ' + (banned ? 'secondary' : 'danger') + '" data-ban-uid="' + esc(uidKey) + '">' + (banned ? 'BANを解除する' : 'このユーザーをBANする') + '</button>' +
+        tempBanButtonsHtml(uidKey, m.name) + '</div>';
     }).join('') : '<p class="muted">メンバー情報なし（旧バージョンで作られた部屋です）</p>';
     return '<div class="item">🏠 <b>' + esc(String(r.code).toUpperCase()) + '</b>' +
       (roomBanned ? ' <span class="pill">部屋BAN中</span>' : '') +
@@ -442,13 +459,44 @@ function renderBanRooms(){
   el.querySelectorAll('[data-ban-uid]').forEach(b=>b.onclick=()=>toggleBanUid(b.dataset.banUid));
   el.querySelectorAll('[data-ban-room]').forEach(b=>b.onclick=()=>toggleBanRoom(b.dataset.banRoom));
   el.querySelectorAll('[data-reset-email]').forEach(b=>b.onclick=()=>sendResetMail(b.dataset.resetEmail, b.dataset.resetName));
+  wireTempBanButtons(el);
 }
 async function saveBans(msg){
   try{
-    await db.collection('config').doc('bans').set({uids: bans.uids, rooms: bans.rooms});
+    await db.collection('config').doc('bans').set({uids: bans.uids, rooms: bans.rooms, uidUntil: bans.uidUntil || {}});
     renderBans();
     $('banMsg').textContent = msg || '保存しました';
   }catch(e){ console.warn('bans save failed', e); $('banMsg').textContent = permErrText(e); }
+}
+function tempBanRemain(uid){ const until = (bans.uidUntil || {})[uid] || 0; const ms = until - Date.now(); return ms > 0 ? ms : 0; }
+function fmtRemain(ms){ const min = Math.ceil(ms / 60000); if(min < 60)return 'あと' + min + '分'; const hh = Math.floor(min / 60); if(hh < 24)return 'あと' + hh + '時間' + (min % 60 ? ' ' + (min % 60) + '分' : ''); return 'あと' + Math.floor(hh / 24) + '日'; }
+async function tempBanUid(uid, name, hours){
+  if(!uid)return;
+  const label = name ? '「' + name + '」さん' : 'このユーザー';
+  if(!confirm(label + ' を ' + hours + '時間の一時BANにしますか？\n期限が来ると自動で使えるようになります。'))return;
+  if(!bans.uidUntil)bans.uidUntil = {};
+  bans.uidUntil[uid] = Date.now() + hours * 3600 * 1000;
+  await saveBans('一時BANにしました（' + hours + '時間）');
+  showToast('一時BANにしました');
+  renderUsers();
+}
+async function liftTempBan(uid){
+  if(!bans.uidUntil)return;
+  delete bans.uidUntil[uid];
+  await saveBans('一時BANを解除しました');
+  showToast('一時BANを解除しました');
+  renderUsers();
+}
+function tempBanButtonsHtml(uid, name){
+  const remain = tempBanRemain(uid);
+  if(remain > 0)return ' <span class="pill">一時BAN中（' + esc(fmtRemain(remain)) + '）</span><br><button class="small secondary" data-temp-lift="' + esc(uid) + '">一時BANを解除する</button>';
+  return '<br><button class="small secondary" data-temp-ban="' + esc(uid) + '" data-temp-name="' + esc(name || '') + '" data-temp-hours="1">一時BAN 1時間</button>' +
+    '<button class="small secondary" data-temp-ban="' + esc(uid) + '" data-temp-name="' + esc(name || '') + '" data-temp-hours="24">一時BAN 24時間</button>';
+}
+function wireTempBanButtons(root){
+  if(!root)return;
+  root.querySelectorAll('[data-temp-ban]').forEach(b=>b.onclick=()=>tempBanUid(b.dataset.tempBan, b.dataset.tempName || '', parseInt(b.dataset.tempHours || '24', 10)));
+  root.querySelectorAll('[data-temp-lift]').forEach(b=>b.onclick=()=>liftTempBan(b.dataset.tempLift));
 }
 async function toggleBanUid(uidKey){
   const i = bans.uids.indexOf(uidKey);
@@ -503,11 +551,13 @@ function renderUsers(){
       '<br><span class="muted">部屋：' + u.rooms.map(c=>esc(String(c).toUpperCase())).join('、') + ' ／ 最終アクセス：' + esc(fmtTime(u.lastSeen)) + '（' + esc(fmtRel(u.lastSeen)) + '）</span>' +
       '<br><button class="small secondary" data-user-reset="' + esc(u.email || '') + '" data-user-name="' + esc(u.name || '') + '">リセットメールを送る</button>' +
       '<button class="small ' + (banned ? 'secondary' : 'danger') + '" data-user-ban="' + esc(u.uid) + '">' + (banned ? 'BANを解除する' : 'このユーザーをBANする') + '</button>' +
-      '<button class="small danger" data-user-del="' + esc(u.uid) + '" data-user-name="' + esc(u.name || '') + '">記録を削除</button></div>';
+      '<button class="small danger" data-user-del="' + esc(u.uid) + '" data-user-name="' + esc(u.name || '') + '">記録を削除</button>' +
+      tempBanButtonsHtml(u.uid, u.name) + '</div>';
   }).join('');
   el.querySelectorAll('[data-user-reset]').forEach(b=>b.onclick=()=>sendResetMail(b.dataset.userReset, b.dataset.userName));
   el.querySelectorAll('[data-user-ban]').forEach(b=>b.onclick=()=>toggleBanUid(b.dataset.userBan));
   el.querySelectorAll('[data-user-del]').forEach(b=>b.onclick=()=>deleteUserRecord(b.dataset.userDel, b.dataset.userName));
+  wireTempBanButtons(el);
 }
 async function deleteUserRecord(uid, name){
   if(!uid)return;

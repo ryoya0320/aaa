@@ -18,6 +18,9 @@
   .admin-sec{display:none}
   .admin-sec.active{display:block}
   .file-list button{margin:2px 4px 2px 0}
+  .msg-viewer{max-height:440px;overflow-y:auto;border:1px solid #ffd6de;border-radius:12px;padding:10px;background:#fffafa;margin-bottom:10px}
+  .msg-line{padding:6px 4px;border-bottom:1px dashed #ffe3ea;font-size:14px;line-height:1.5;word-break:break-word}
+  .msg-line:last-child{border-bottom:none}
   .gh-files{display:flex;flex-direction:column;gap:6px;margin:10px 0}
   .gh-file{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff5f6;border:1px solid #ffd6de;color:#7a4453;border-radius:10px;padding:10px 12px;font-size:14px;cursor:pointer;text-align:left;width:100%}
   .gh-file.active{background:#ff5d8f;color:#fff;border-color:#ff5d8f;font-weight:700}
@@ -65,7 +68,9 @@
 <div class="card hidden" id="roomDetailCard"><h2>🔍 部屋の内容（読み取り専用）</h2>
 <p>部屋コード：<b id="detailCode"></b></p>
 <div id="roomSummary"></div>
-<pre class="data" id="roomData"></pre>
+<h3>💬 メッセージ</h3>
+<div id="roomMessages" class="msg-viewer"><p class="muted">部屋を選ぶと表示されます</p></div>
+<details><summary class="muted">生データを見る</summary><pre class="data" id="roomData"></pre></details>
 <h3>🔑 部屋コードの変更</h3>
 <p class="muted">コードを変えると、ふたりとも新しいコードで参加し直す必要があります（データはそのまま引き継がれます）。半角英数字4〜12文字。</p>
 <div class="row"><input id="newRoomCode" placeholder="新しい部屋コード（例：abcd12）"><button id="changeRoomCode">コードを変更する</button></div>
@@ -140,4 +145,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="admin.js?v=20261205e"></script></body></html>
+<script src="admin.js?v=20261205f"></script></body></html>
