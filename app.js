@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-fix3'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-fix4'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -41,6 +41,7 @@ function normalizeState(){
   S.messages=arr(S.messages).filter(m=>m&&typeof m==='object');
   S.events=arr(S.events);S.diary=arr(S.diary);S.album=arr(S.album);S.todos=arr(S.todos);S.bucket=arr(S.bucket);
   S.answers=arr(S.answers);S.letters=arr(S.letters);S.annis=arr(S.annis);S.moodLog=arr(S.moodLog);S.notifLog=arr(S.notifLog);
+  S.deletedMsgIds=arr(S.deletedMsgIds).filter(x=>typeof x==='string');
   S.pet=obj(S.pet);if(typeof S.pet.xp!=='number')S.pet.xp=0;if(typeof S.pet.pebbles!=='number')S.pet.pebbles=0;S.pet.decor=arr(S.pet.decor);
   S.notif=obj(S.notif);S.pushSubs=obj(S.pushSubs);S.members=obj(S.members);S._sectionTs=obj(S._sectionTs);S.lastRead=obj(S.lastRead);
   for(const k in S.members){const m=S.members[k];if(!m||typeof m!=='object'||Array.isArray(m)){delete S.members[k];continue}S.members[k]={email:typeof m.email==='string'?m.email:'',name:typeof m.name==='string'?m.name:'',birth:typeof m.birth==='string'?m.birth:'',avatar:typeof m.avatar==='string'?m.avatar:'',lastSeen:typeof m.lastSeen==='number'?m.lastSeen:0}}
@@ -576,7 +577,7 @@ function mergeMoodByUid(remote){
 const SECTIONS={
   profile:['anniv','pushSubs','members'], // 名前・誕生日は同期しない（自分の分は自分の端末に持ち、相手の分は members[相手uid] から読む。共有フィールドで同期すると2台で互いの「自分」を上書きしてしまう）。pushSubsは {uid: Push購読情報}、membersは {uid:{email,name,birth,lastSeen}}
   home:['moodByUid','word','moodLog'], // 気分は uid ごと（moodByUid）。旧 moodMe/moodPartner は同期しない（自分の気分のローカル表示用に残す）
-  chat:['messages','lastRead'],
+  chat:['messages','lastRead','deletedMsgIds'],
   calendar:['events'],
   diary:['diary'],
   todos:['todos','bucket'],
@@ -702,6 +703,36 @@ function mergeLastRead(remote){
     if(!(k in S.lastRead)||idx(v)>=idx(S.lastRead[k]))S.lastRead[k]=v;
   }
 }
+// メッセージは時刻ゲートで丸ごと差し替えると、2台の時計のズレや同時送信で相手の分が消えたり届かなかったりする。
+// そのため id 単位で合体（ユニオン）し、削除は deletedMsgIds（tombstone）で伝える。
+function mergeDeletedMsgIds(remote){
+  if(!Array.isArray(remote))return;
+  if(!Array.isArray(S.deletedMsgIds))S.deletedMsgIds=[];
+  const set=new Set(S.deletedMsgIds);
+  remote.forEach(id=>{if(typeof id==='string')set.add(id)});
+  S.deletedMsgIds=[...set].slice(-300);
+}
+function mergeMessages(remote){
+  if(!Array.isArray(remote))return {changed:false,localOnly:false};
+  const deleted=new Set(S.deletedMsgIds||[]);
+  const before=JSON.stringify((S.messages||[]).map(m=>[m.id,m.reactions||{}]));
+  const byId=new Map();
+  (S.messages||[]).forEach(m=>{if(m&&m.id&&!deleted.has(m.id))byId.set(m.id,m)});
+  remote.forEach(m=>{
+    if(!m||!m.id||deleted.has(m.id))return;
+    const cur=byId.get(m.id);
+    if(!cur){byId.set(m.id,m);return}
+    // リアクションは両側を合体（新しい上書きを優先）
+    const rr={...(cur.reactions||{}),...(m.reactions||{})};
+    if(JSON.stringify(rr)!==JSON.stringify(cur.reactions||{}))byId.set(m.id,{...cur,reactions:rr});
+  });
+  const merged=[...byId.values()].sort((a,b)=>((a.ts||0)-(b.ts||0))||String(a.id).localeCompare(String(b.id)));
+  const remoteIds=new Set(remote.map(m=>m&&m.id));
+  const localOnly=merged.some(m=>!remoteIds.has(m.id));
+  const after=JSON.stringify(merged.map(m=>[m.id,m.reactions||{}]));
+  if(before!==after){S.messages=merged;return {changed:true,localOnly}}
+  return {changed:false,localOnly};
+}
 function applyRemoteSection(sec,data){
   SECTIONS[sec].forEach(f=>{
     if(data[f]===undefined)return;
@@ -746,14 +777,25 @@ function startSync(){
       const remoteTs=data._sectionTs||{};let applied=false;
       if(data.members)mergeMembers(data.members);
       const oldMsgIds=new Set((S.messages||[]).map(m=>m.id));
+      let chatHealNeeded=false;
       applyingRemote=true;
       try{
         for(const sec in SECTIONS){
+          if(sec==='chat'){
+            mergeDeletedMsgIds(data.deletedMsgIds);
+            const mm=mergeMessages(data.messages);
+            if(data.lastRead)mergeLastRead(data.lastRead);
+            if(mm.changed)applied=true;
+            if(mm.localOnly)chatHealNeeded=true;
+            S._sectionTs[sec]=Math.max(S._sectionTs[sec]||0,remoteTs[sec]||0);
+            continue;
+          }
           if((remoteTs[sec]||0)>(S._sectionTs[sec]||0)){applyRemoteSection(sec,data);S._sectionTs[sec]=remoteTs[sec];applied=true}
         }
         if(applied){
           normalizeState();
-          lastPushed=sectionSnapshot();
+          lastPushed=chatHealNeeded?null:sectionSnapshot();
+          if(chatHealNeeded)setTimeout(()=>scheduleSync(),1200);
           const newPartner=(S.messages||[]).filter(m=>!oldMsgIds.has(m.id)&&!isMineMsg(m)&&m.type!=='call');
           saveLocal();renderAll();
           if(newPartner.length)onPartnerMessage(msgPreview(newPartner[newPartner.length-1]));
@@ -776,7 +818,16 @@ function startSync(){
       handleTypingData(data.typing);
       if(data.members)mergeMembers(data.members); // membersは時刻に関わらず常にマージする（相手の記録を消さないため）
       const oldMsgIds=new Set((S.messages||[]).map(m=>m.id));
+      let chatHealNeeded=false;
       for(const sec in SECTIONS){
+        if(sec==='chat'){
+          mergeDeletedMsgIds(data.deletedMsgIds);
+          const mm=mergeMessages(data.messages);
+          if(data.lastRead)mergeLastRead(data.lastRead);
+          if(mm.changed)applied=true;
+          S._sectionTs[sec]=Math.max(S._sectionTs[sec]||0,remoteTs[sec]||0);
+          continue;
+        }
         if((remoteTs[sec]||0)>(S._sectionTs[sec]||0)){applyRemoteSection(sec,data);S._sectionTs[sec]=remoteTs[sec];applied=true}
       }
       if(applied){
@@ -1377,21 +1428,22 @@ function syncAudioUI(){
 }
 
 // --- 送信・入力 ---
+function chatText(){const i=$('chatInput');return i?String(i.innerText||'').replace(/\u00a0/g,' '):''}
 function autoGrowInput(){const i=$('chatInput');if(!i)return;i.style.height='auto';i.style.height=Math.min(120,i.scrollHeight)+'px'}
 function updateSendBtn(){
   // 文字が入ったら右側のアイコンを「送信」に切り替える（Instagram DM風）
-  const has=$('chatInput').value.trim().length>0;
+  const has=chatText().trim().length>0;
   const acts=$('inputActions');if(acts)acts.classList.toggle('hidden',has);
   const b=$('sendChat');if(b)b.classList.toggle('hidden',!has);
 }
 function clearReply(){replyDraft=null;const r=$('replyBar');if(r)r.classList.add('hidden')}
 function setReply(m){replyDraft={id:m.id,text:msgPreview(m).slice(0,60)};const r=$('replyBar');if(r){$('replySnippet').textContent=replyDraft.text;r.classList.remove('hidden')}const i=$('chatInput');if(i)i.focus()}
 function sendTextMessage(){
-  const input=$('chatInput');const t=input.value.trim();if(!t)return;
+  const input=$('chatInput');const t=chatText().trim();if(!t)return;
   const m={id:uid(),from:myChatId(),who:'me',type:'text',text:t,date:todayStr(),ts:Date.now()};
   if(replyDraft){m.replyTo={id:replyDraft.id,text:replyDraft.text};clearReply()}
   S.messages.push(m);
-  input.value='';autoGrowInput();updateSendBtn();
+  input.textContent='';autoGrowInput();updateSendBtn();
   forceScrollChat=true;renderChat();saveAsync();writeTyping(false);
   sendChatPush(t);
   maybeMarkRead();
@@ -1402,6 +1454,7 @@ $('chatInput').addEventListener('keydown',e=>{
 });
 $('chatInput').addEventListener('input',()=>{autoGrowInput();updateSendBtn();writeTyping(true)});
 $('chatInput').addEventListener('blur',()=>setTimeout(()=>writeTyping(false),300));
+$('chatInput').addEventListener('paste',e=>{e.preventDefault();const text=((e.clipboardData||window.clipboardData).getData('text')||'');document.execCommand('insertText',false,text)});
 function openFilePicker(kind){
   if(!S.linked||!getRoomId()||!auth||!auth.currentUser){showToast('写真・動画の送信にはログインと連携が必要です');return}
   const f=$('chatFile');if(!f)return;
@@ -1477,6 +1530,8 @@ document.querySelectorAll('#reactionBar button').forEach(b=>{b.onclick=()=>{cons
 window.delMsg=id=>{
   const m=(S.messages||[]).find(x=>x.id===id);
   if(playingAudio&&playingAudio.id===id){try{playingAudio.audio.pause()}catch(e){}playingAudio=null}
+  if(!Array.isArray(S.deletedMsgIds))S.deletedMsgIds=[];
+  if(!S.deletedMsgIds.includes(id)){S.deletedMsgIds.push(id);if(S.deletedMsgIds.length>300)S.deletedMsgIds=S.deletedMsgIds.slice(-300)}
   S.messages=(S.messages||[]).filter(x=>x.id!==id);
   chatSig='';renderChat();save();
   if(m&&m.mediaId)deleteMedia(m.mediaId);
