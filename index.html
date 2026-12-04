@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="style.css?v=20261204a"></head>
+<link rel="stylesheet" href="style.css?v=20261204b"></head>
 <body>
 <div id="toast" class="toast" role="status"></div>
 <div id="confettiLayer" aria-hidden="true"></div>
@@ -29,7 +29,7 @@
 </div></div>
 <header><h1><svg class="logo-mark" viewBox="0 0 100 40" aria-hidden="true"><text x="50" y="32" font-size="34" font-weight="bold" fill="#fff" text-anchor="middle">&#8734;</text></svg> Eternity</h1><p>ふたりだけの、あったかい記録</p>
 <div class="muted" style="color:#fff" id="linkStatusTop">まだ連携していません</div>
-<div class="muted" style="color:#fff" id="syncStatus">同期：オフライン（この端末だけに保存）</div></header>
+<div class="muted" style="color:#fff" id="syncStatus">同期：オフライン（この端末だけに保存）</div><button id="gearBtn" class="gear-btn" aria-label="設定">⚙️</button></header>
 <main>
 <!-- HOME -->
 <section class="page active" id="page-home">
@@ -224,6 +224,7 @@
 <div class="row"><div><label>自分の名前</label><input id="pfMyName" placeholder="あなた"></div><div><label>自分の誕生日</label><input type="date" id="pfMyBirth"></div></div>
 <label>付き合った日</label><input type="date" id="pfAnniv">
 <p class="muted" id="pfPartnerInfo">相手がログインして名前を設定すると表示されます</p>
+<label>アバター（タップで選べるよ。相手の画面にも表示されます）</label><div id="avatarGrid" class="avatar-grid"></div>
 <label>今日のふたりへの一言</label><input id="pfWord" placeholder="例：今日もありがとう、大好きだよ">
 <button id="saveProfileSettings">プロフィールを保存する</button><p id="pfMsg" class="muted"></p></div>
 <div class="card"><h2>🔗 ふたりの連携</h2>
@@ -351,4 +352,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="app.js?v=20261204a"></script></body></html>
+<script src="app.js?v=20261204b"></script></body></html>

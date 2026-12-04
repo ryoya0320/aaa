@@ -1,7 +1,16 @@
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;background:#fff5f6;color:#4a2c35;padding-bottom:calc(84px + env(safe-area-inset-bottom));touch-action:manipulation}
-header{background:linear-gradient(135deg,#ff8fab,#ffb3c6);color:#fff;padding:18px 16px 14px;text-align:center}
+header{position:relative;background:linear-gradient(135deg,#ff8fab,#ffb3c6);color:#fff;padding:18px 16px 14px;text-align:center}
+.gear-btn{position:absolute;top:10px;right:12px;width:40px;height:40px;border-radius:50%;border:none;background:rgba(255,255,255,.25);font-size:20px;line-height:40px;text-align:center;cursor:pointer;padding:0}
+.mini-avatar{width:26px;height:26px;border-radius:50%;overflow:hidden;display:inline-block;vertical-align:-7px;margin:0 2px}
+.mini-avatar svg{width:100%;height:100%;display:block}
+.avatar-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:6px 0 10px}
+.avatar-pick{background:#fff;border:2px solid #f3d9e4;border-radius:14px;padding:6px 2px 4px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.avatar-pick.selected{border-color:#ff5c8c;background:#fff0f5}
+.avatar-pick-img{width:40px;height:40px;border-radius:50%;overflow:hidden;display:block}
+.avatar-pick-img svg{width:100%;height:100%;display:block}
+.avatar-pick-name{font-size:10px;color:#7a5a68}
 header h1{margin:0;font-size:22px;display:flex;align-items:center;justify-content:center;gap:6px}
 header h1 .logo-mark{width:44px;height:18px}
 header p{margin:4px 0 0;font-size:13px;opacity:.95}

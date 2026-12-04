@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-04-domain'; // アプリの版（状態チェックに表示。更新したらここも変える）
+const APP_VERSION='2026-12-04-avatar'; // アプリの版（状態チェックに表示。更新したらここも変える）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -43,7 +43,7 @@ function normalizeState(){
   S.answers=arr(S.answers);S.letters=arr(S.letters);S.annis=arr(S.annis);S.moodLog=arr(S.moodLog);S.notifLog=arr(S.notifLog);
   S.pet=obj(S.pet);if(typeof S.pet.xp!=='number')S.pet.xp=0;if(typeof S.pet.pebbles!=='number')S.pet.pebbles=0;S.pet.decor=arr(S.pet.decor);
   S.notif=obj(S.notif);S.pushSubs=obj(S.pushSubs);S.members=obj(S.members);S._sectionTs=obj(S._sectionTs);S.lastRead=obj(S.lastRead);
-  for(const k in S.members){const m=S.members[k];if(!m||typeof m!=='object'||Array.isArray(m)){delete S.members[k];continue}S.members[k]={email:typeof m.email==='string'?m.email:'',name:typeof m.name==='string'?m.name:'',birth:typeof m.birth==='string'?m.birth:'',lastSeen:typeof m.lastSeen==='number'?m.lastSeen:0}}
+  for(const k in S.members){const m=S.members[k];if(!m||typeof m!=='object'||Array.isArray(m)){delete S.members[k];continue}S.members[k]={email:typeof m.email==='string'?m.email:'',name:typeof m.name==='string'?m.name:'',birth:typeof m.birth==='string'?m.birth:'',avatar:typeof m.avatar==='string'?m.avatar:'',lastSeen:typeof m.lastSeen==='number'?m.lastSeen:0}}
   S.moodByUid=obj(S.moodByUid);
   for(const k in S.moodByUid){const e=S.moodByUid[k];if(!e||typeof e!=='object'||Array.isArray(e)){delete S.moodByUid[k];continue}S.moodByUid[k]={mood:typeof e.mood==='string'?e.mood:'',date:typeof e.date==='string'?e.date:''}}
   seedMoodMigration();
@@ -472,7 +472,7 @@ function touchMember(){
   ensureMembers();
   if(!auth||!auth.currentUser||!S.uid)return;
   // 自分の名前・誕生日は自分のメンバー記録に書く（相手の端末はここから読む）
-  S.members[S.uid]={email:auth.currentUser.email||'',name:S.myName||'',birth:S.myBirth||'',lastSeen:Date.now()};
+  S.members[S.uid]={email:auth.currentUser.email||'',name:S.myName||'',birth:S.myBirth||'',avatar:S.myAvatar||'',lastSeen:Date.now()};
   seedMoodMigration();
 }
 function mergeMembers(remote){
@@ -483,7 +483,7 @@ function mergeMembers(remote){
     const l=S.members[k];
     const rSeen=typeof r.lastSeen==='number'?r.lastSeen:0;
     const lSeen=(l&&typeof l.lastSeen==='number')?l.lastSeen:0;
-    if(!l||rSeen>lSeen){S.members[k]={email:typeof r.email==='string'?r.email:'',name:typeof r.name==='string'?r.name:'',birth:typeof r.birth==='string'?r.birth:'',lastSeen:rSeen};changed=true}
+    if(!l||rSeen>lSeen){S.members[k]={email:typeof r.email==='string'?r.email:'',name:typeof r.name==='string'?r.name:'',birth:typeof r.birth==='string'?r.birth:'',avatar:typeof r.avatar==='string'?r.avatar:'',lastSeen:rSeen};changed=true}
   }
   return changed;
 }
@@ -777,6 +777,7 @@ function switchPage(name){
   window.scrollTo(0,0);
 }
 document.querySelectorAll('.bottomnav button').forEach(b=>b.addEventListener('click',()=>switchPage(b.dataset.page)));
+const _gear=$('gearBtn');if(_gear)_gear.onclick=()=>switchPage('more');
 // きろくタブ：メニューでセクションを切り替える
 function switchRec(name){
   document.querySelectorAll('.rec-menu-btn').forEach(b=>b.classList.toggle('active',b.dataset.rec===name));
@@ -793,8 +794,8 @@ if($('homeWalletCard'))$('homeWalletCard').addEventListener('click',()=>switchPa
 if($('petToShop'))$('petToShop').onclick=()=>switchPage('games');
 if($('homeQGo'))$('homeQGo').onclick=()=>switchPage('more');
 // home
-function renderHome(){
-  $('coupleNames').textContent=myDisplayName()+' 💕 '+partnerDisplayName();
+function renderHome(){updatePartnerVisuals();
+  $('coupleNames').innerHTML='<span class="mini-avatar">'+avatarSvg(myAvatarId())+'</span>'+esc(myDisplayName())+' 💕 '+'<span class="mini-avatar">'+avatarSvg(partnerAvatarId())+'</span>'+esc(partnerDisplayName());
   $('daysTogether').textContent=S.anniv?daysBetween(S.anniv,todayStr())+1+'日目':'—日目';
   const annis=[...S.annis.map(a=>({name:a.name,date:a.date})),...(S.anniv?[{name:'付き合った日',date:S.anniv}]:[])];
   let best=null;annis.forEach(a=>{const n=nextOccur(a.date);if(n&&(!best||n<best.d))best={d:n,name:a.name}});
@@ -847,7 +848,7 @@ function renderHomeQ(){
 }
 $('homeQSave').onclick=()=>{if(!isQUnlocked())return;const a=$('homeQAnswer').value.trim();if(!a)return;S.answers.push({q:currentQuestion(),a,date:todayStr(),from:myUid(),name:myDisplayName()});$('homeQAnswer').value='';addPetXp(5,5);showToast('回答したよ！ もちたまが成長したよ');save()};
 // 設定タブのプロフィール編集カード（自分の名前・誕生日だけ編集する。相手の分は相手の設定から表示する）
-function renderProfileSettings(){
+function renderProfileSettings(){renderAvatarPicker();
   if($('pfMyName'))$('pfMyName').value=S.myName||'';
   if($('pfAnniv'))$('pfAnniv').value=S.anniv||'';
   if($('pfMyBirth'))$('pfMyBirth').value=S.myBirth||'';
@@ -1089,6 +1090,49 @@ function stopRecording(send){
 
 // --- 描画 ---
 const MOCHI_SVG='<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#ffd6e7"/><ellipse cx="50" cy="58" rx="32" ry="28" fill="#ffb7d1"/><ellipse cx="39" cy="56" rx="3.2" ry="4.5" fill="#3a2c36"/><ellipse cx="61" cy="56" rx="3.2" ry="4.5" fill="#3a2c36"/><path d="M45 63 Q50 68 55 63" fill="none" stroke="#3a2c36" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="31" cy="63" rx="5" ry="2.6" fill="#ff8fb5" opacity=".8"/><ellipse cx="69" cy="63" rx="5" ry="2.6" fill="#ff8fb5" opacity=".8"/><path d="M64 26 L76 19 L75 31 Z" fill="#ff5c8c"/><path d="M64 26 L55 18 L56 30 Z" fill="#ff5c8c"/><circle cx="64" cy="26" r="3.4" fill="#e5487c"/></svg>';
+
+// アバター（選んだアイコンが members 経由で相手にも同期される）
+function mochiAvatar(body,bg,acc){
+  let a='';
+  if(acc==='sprout')a='<path d="M50 30 C46 20 36 18 30 20 C34 28 42 32 50 30 Z" fill="#7bc47f"/><path d="M50 30 C54 20 64 18 70 20 C66 28 58 32 50 30 Z" fill="#95d199"/><path d="M50 32 C50 26 50 22 50 18" stroke="#5da864" stroke-width="2.4" fill="none"/>';
+  else if(acc==='ribbon')a='<path d="M64 26 L76 19 L75 31 Z" fill="#ff5c8c"/><path d="M64 26 L55 18 L56 30 Z" fill="#ff5c8c"/><circle cx="64" cy="26" r="3.4" fill="#e5487c"/>';
+  else if(acc==='star')a='<path d="M50 12 L53 20 L61 20 L55 25 L57 33 L50 28 L43 33 L45 25 L39 20 L47 20 Z" fill="#ffcf4d" stroke="#eda93c" stroke-width="1.6"/>';
+  else if(acc==='flower')a='<g fill="#ff8fb5"><circle cx="66" cy="22" r="5"/><circle cx="75" cy="27" r="5"/><circle cx="72" cy="36" r="5"/><circle cx="63" cy="36" r="5"/><circle cx="60" cy="27" r="5"/></g><circle cx="67" cy="29" r="3.6" fill="#ffd94d"/>';
+  return '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="'+bg+'"/><ellipse cx="50" cy="58" rx="32" ry="28" fill="'+body+'"/><ellipse cx="39" cy="56" rx="3.2" ry="4.5" fill="#3a2c36"/><ellipse cx="61" cy="56" rx="3.2" ry="4.5" fill="#3a2c36"/><path d="M45 63 Q50 68 55 63" fill="none" stroke="#3a2c36" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="31" cy="63" rx="5" ry="2.6" fill="#ff8fb5" opacity=".7"/><ellipse cx="69" cy="63" rx="5" ry="2.6" fill="#ff8fb5" opacity=".7"/>'+a+'</svg>';
+}
+function animalAvatar(kind,bg){
+  const face='<ellipse cx="39" cy="56" rx="3.2" ry="4.5" fill="#3a2c36"/><ellipse cx="61" cy="56" rx="3.2" ry="4.5" fill="#3a2c36"/><ellipse cx="31" cy="63" rx="5" ry="2.6" fill="#ff8fb5" opacity=".7"/><ellipse cx="69" cy="63" rx="5" ry="2.6" fill="#ff8fb5" opacity=".7"/>';
+  if(kind==='cat')return '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="'+bg+'"/><path d="M28 38 L24 16 L46 26 Z" fill="#ffb7d1"/><path d="M72 38 L76 16 L54 26 Z" fill="#ffb7d1"/><ellipse cx="50" cy="58" rx="32" ry="28" fill="#ffd6e7"/>'+face+'<path d="M46 62 Q50 65 54 62" fill="none" stroke="#3a2c36" stroke-width="2.2" stroke-linecap="round"/><path d="M14 52 H28 M16 62 L29 60 M86 52 H72 M84 62 L71 60" stroke="#3a2c36" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  if(kind==='bear')return '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="'+bg+'"/><circle cx="28" cy="30" r="10" fill="#c98d64"/><circle cx="72" cy="30" r="10" fill="#c98d64"/><circle cx="28" cy="30" r="5" fill="#e8b98f"/><circle cx="72" cy="30" r="5" fill="#e8b98f"/><ellipse cx="50" cy="58" rx="32" ry="28" fill="#dcab7e"/>'+face+'<ellipse cx="50" cy="62" rx="7" ry="5" fill="#f7e3cb"/><path d="M47 61 Q50 63 53 61 M50 63 V66 M46 68 Q50 70 54 68" fill="none" stroke="#3a2c36" stroke-width="2" stroke-linecap="round"/></svg>';
+  if(kind==='rabbit')return '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="'+bg+'"/><ellipse cx="36" cy="18" rx="7" ry="16" fill="#ffffff"/><ellipse cx="64" cy="18" rx="7" ry="16" fill="#ffffff"/><ellipse cx="36" cy="20" rx="3.4" ry="10" fill="#ffb7d1"/><ellipse cx="64" cy="20" rx="3.4" ry="10" fill="#ffb7d1"/><ellipse cx="50" cy="58" rx="32" ry="28" fill="#ffffff"/>'+face+'<path d="M47 61 Q50 63 53 61" fill="none" stroke="#3a2c36" stroke-width="2.2" stroke-linecap="round"/><path d="M50 64 V67" stroke="#3a2c36" stroke-width="2" stroke-linecap="round"/></svg>';
+  return '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="'+bg+'"/><path d="M44 26 Q50 14 56 26 Q50 22 44 26 Z" fill="#ffb340"/><ellipse cx="50" cy="58" rx="32" ry="28" fill="#ffe066"/>'+face+'<path d="M43 61 L57 61 L50 69 Z" fill="#ff9f2e"/></svg>';
+}
+const AVATARS=[
+  {id:'white',name:'しろもち',svg:()=>mochiAvatar('#fff8e7','#ffeef5','sprout')},
+  {id:'pink',name:'ピンクもち',svg:()=>mochiAvatar('#ffb7d1','#ffd6e7','ribbon')},
+  {id:'blue',name:'そらもち',svg:()=>mochiAvatar('#bfe0ff','#dcefff','star')},
+  {id:'mint',name:'ミントもち',svg:()=>mochiAvatar('#c2f2dd','#e2fbf0','sprout')},
+  {id:'yellow',name:'レモンもち',svg:()=>mochiAvatar('#ffe89e','#fff6d8','flower')},
+  {id:'purple',name:'ゆめもち',svg:()=>mochiAvatar('#ddc8ff','#f0e8ff','star')},
+  {id:'cat',name:'ねこ',svg:()=>animalAvatar('cat','#ffe3ef')},
+  {id:'bear',name:'くま',svg:()=>animalAvatar('bear','#f7e8d5')},
+  {id:'rabbit',name:'うさぎ',svg:()=>animalAvatar('rabbit','#e8f4ff')},
+  {id:'chick',name:'ひよこ',svg:()=>animalAvatar('chick','#fff3cf')}
+];
+function avatarSvg(id){const a=AVATARS.find(x=>x.id===id);return a?a.svg():AVATARS[0].svg()}
+function myAvatarId(){return AVATARS.some(x=>x.id===S.myAvatar)?S.myAvatar:'white'}
+function partnerAvatarId(){const p=partnerUid();const v=p&&S.members&&S.members[p]&&S.members[p].avatar;return AVATARS.some(x=>x.id===v)?v:'pink'}
+function updatePartnerVisuals(){
+  const svg=avatarSvg(partnerAvatarId());
+  const ca=$('chatAvatar');if(ca)ca.innerHTML=svg;
+  const tr=document.querySelector('#typingRow .msg-avatar');if(tr)tr.innerHTML=svg;
+  document.querySelectorAll('.call-avatar').forEach(el=>{el.innerHTML=svg});
+}
+function renderAvatarPicker(){
+  const g=$('avatarGrid');if(!g)return;
+  g.innerHTML=AVATARS.map(a=>'<button type="button" class="avatar-pick'+(a.id===myAvatarId()?' selected':'')+'" data-avatar="'+a.id+'"><span class="avatar-pick-img">'+a.svg()+'</span><span class="avatar-pick-name">'+a.name+'</span></button>').join('');
+  g.querySelectorAll('[data-avatar]').forEach(b=>b.onclick=()=>{S.myAvatar=b.dataset.avatar;touchMember();save();renderAvatarPicker();renderHome();showToast('アバターを変更したよ')});
+}
 const PLAY_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 L18.5 12 L8 18.5 Z" fill="#fff"/></svg>';
 const PAUSE_SVG='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="5.5" width="3.4" height="13" rx="1.2" fill="#fff"/><rect x="13.6" y="5.5" width="3.4" height="13" rx="1.2" fill="#fff"/></svg>';
 function chatSignature(){
@@ -1118,7 +1162,7 @@ function bubbleHtml(m,groupFirst,groupLast){
   const gcls=groupFirst&&groupLast?'g-single':groupFirst?'g-first':groupLast?'g-last':'g-mid';
   const badge=reactionBadgeHtml(m);
   let h='<div class="msg-row '+side+(groupFirst?' group-first':'')+(badge?' has-reaction':'')+'">';
-  if(!mine)h+='<span class="msg-avatar">'+(groupLast?MOCHI_SVG:'')+'</span>';
+  if(!mine)h+='<span class="msg-avatar">'+(groupLast?avatarSvg(partnerAvatarId()):'')+'</span>';
   h+='<div class="bubble-wrap">';
   if(m.replyTo&&m.replyTo.text){
     h+='<div class="reply-quote '+side+'"><div class="reply-label-line">返信しました</div><div class="quoted-bubble">'+esc(m.replyTo.text)+'</div></div>';
@@ -1176,6 +1220,7 @@ function renderChat(){
 function renderChatHead(){
   const pn=$('chatPeerName');
   if(pn)pn.textContent=partnerDisplayName();
+  updatePartnerVisuals();
   updateTypingUI();
 }
 let mediaObserver=null;
