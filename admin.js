@@ -539,9 +539,11 @@ const _origRenderUsers = renderUsers;
 renderUsers = function(){ _origRenderUsers(); renderRecentUsers(); };
 
 // ---------- ファイル編集（GitHub API） ----------
-// トークンは sessionStorage にだけ保持する（タブを閉じると消える）。保存は GitHub Contents API 経由。
+// トークンは sessionStorage にだけ保持する（タブを閉じると消える）。保存・追加・削除は GitHub Contents API 経由。
 const GH_OWNER = 'ryoya0320', GH_REPO = 'aaa';
 let ghCurrent = null; // {path, sha}
+let ghDirty = false;
+let ghFileCache = [];
 function ghTokenVal(){ return (sessionStorage.getItem('gh_token') || '').trim(); }
 function ghHeaders(){
   return {'Authorization': 'Bearer ' + ghTokenVal(), 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'};
@@ -558,6 +560,13 @@ function b64decodeUtf8(b64){
   return new TextDecoder().decode(bytes);
 }
 function ghSetMsg(t){ const el = $('ghMsg'); if(el)el.textContent = t; }
+function ghErrText(e){
+  const m = (e && e.message) || '';
+  if(m.includes('403'))return '権限が足りません（403）。トークンの設定で、対象リポジトリに「aaa」が選ばれているかと、Permissions → Contents が「Read and write」になっているかを確認してね。' + m;
+  if(m.includes('401'))return 'トークンが無効です（401）。トークンを貼り直してね。';
+  if(m.includes('404'))return '見つかりませんでした（404）。';
+  return m;
+}
 async function ghApi(path, opts){
   const res = await fetch('https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO + path, Object.assign({headers: ghHeaders()}, opts || {}));
   if(!res.ok){
@@ -567,6 +576,20 @@ async function ghApi(path, opts){
   }
   return res.status === 204 ? null : res.json();
 }
+function ghRenderList(){
+  const el = $('ghFileList');
+  if(!el)return;
+  if(!ghFileCache.length){ el.innerHTML = '<p class="muted">ファイルがありません</p>'; return; }
+  el.innerHTML = ghFileCache.map(f=>
+    '<button type="button" class="gh-file' + (ghCurrent && ghCurrent.path === f.path ? ' active' : '') + '" data-ghfile="' + esc(f.path) + '"><span>📄 ' + esc(f.name) + '</span><span class="gh-size">' + (Math.round((f.size || 0) / 102.4) / 10) + ' KB</span></button>'
+  ).join('');
+  el.querySelectorAll('[data-ghfile]').forEach(b=>b.onclick=()=>ghOpenFile(b.dataset.ghfile));
+}
+async function ghListFiles(){
+  const files = await ghApi('/contents/');
+  ghFileCache = (Array.isArray(files) ? files : []).filter(f=>f.type === 'file');
+  ghRenderList();
+}
 $('ghConnect').onclick = async ()=>{
   const input = $('ghToken');
   const v = (input.value || '').trim();
@@ -574,37 +597,67 @@ $('ghConnect').onclick = async ()=>{
   if(!ghTokenVal()){ ghSetMsg('トークンを入力してね'); return; }
   ghSetMsg('接続中…');
   try{
-    const files = await ghApi('/contents/');
-    const list = (Array.isArray(files) ? files : []).filter(f=>f.type === 'file');
-    const el = $('ghFileList');
-    el.innerHTML = list.map(f=>'<button class="small" data-ghfile="' + esc(f.path) + '">' + esc(f.name) + '</button>').join('') || '<p class="muted">ファイルがありません</p>';
-    el.querySelectorAll('[data-ghfile]').forEach(b=>b.onclick=()=>ghOpenFile(b.dataset.ghfile));
-    ghSetMsg('接続しました。編集するファイルを選んでね。');
+    await ghListFiles();
+    ghSetMsg('接続しました。編集するファイルをタップしてね。');
   }catch(e){
     console.warn('gh connect failed', e);
-    ghSetMsg('接続できませんでした。トークンの権限（このリポジトリのContents：読み書き）を確認してね。' + e.message);
+    ghSetMsg('接続できませんでした。' + ghErrText(e));
   }
 };
+const GH_BINARY = /\.(png|jpe?g|gif|ico|webp)$/i;
+function ghUpdateMeta(){
+  const ed = $('fileEditor'), meta = $('ghMeta');
+  if(!meta || !ed)return;
+  const lines = ed.value ? ed.value.split('\n').length : 0;
+  meta.textContent = ghCurrent ? (lines + '行 ／ ' + ed.value.length + '文字' + (ghDirty ? ' ／ 未保存の変更があります' : '')) : '';
+  const cf = $('ghCurrentFile');
+  if(cf && ghCurrent)cf.textContent = '編集中：' + ghCurrent.path + (ghDirty ? '（未保存）' : '');
+}
 async function ghOpenFile(path){
+  if(ghDirty && ghCurrent && ghCurrent.path !== path){
+    if(!confirm('未保存の変更があります。破棄して別のファイルを開きますか？'))return;
+  }
+  if(GH_BINARY.test(path)){
+    ghSetMsg('読み込み中…');
+    try{
+      const data = await ghApi('/contents/' + encodeURIComponent(path));
+      ghCurrent = {path, sha: data.sha};
+    }catch(e){ ghSetMsg('ファイル情報を取得できませんでした。' + ghErrText(e)); return; }
+    ghDirty = false;
+    $('fileEditor').classList.add('hidden');
+    $('ghSave').classList.add('hidden');
+    $('ghReload').classList.add('hidden');
+    $('ghToolbar').style.display = '';
+    $('ghCurrentFile').textContent = path + ' は画像ファイルのため編集できません（削除はできます）';
+    $('ghMeta').textContent = '';
+    ghSetMsg('');
+    ghRenderList();
+    return;
+  }
   ghSetMsg('読み込み中…');
   try{
     const data = await ghApi('/contents/' + encodeURIComponent(path));
     ghCurrent = {path, sha: data.sha};
+    ghDirty = false;
     $('fileEditor').value = b64decodeUtf8(data.content || '');
     $('fileEditor').classList.remove('hidden');
     $('ghSave').classList.remove('hidden');
     $('ghReload').classList.remove('hidden');
-    $('ghCurrentFile').textContent = '編集中：' + path + '（' + Math.round((data.size || 0) / 1024 * 10) / 10 + ' KB）';
+    $('ghToolbar').style.display = '';
     ghSetMsg('');
+    ghRenderList();
+    ghUpdateMeta();
   }catch(e){
     console.warn('gh open failed', e);
-    ghSetMsg('ファイルを開けませんでした。' + e.message);
+    ghSetMsg('ファイルを開けませんでした。' + ghErrText(e));
   }
 }
+$('fileEditor').addEventListener('input', ()=>{ ghDirty = true; ghUpdateMeta(); });
 $('ghReload').onclick = ()=>{ if(ghCurrent)ghOpenFile(ghCurrent.path); };
-$('ghSave').onclick = async ()=>{
+$('ghReloadTop').onclick = ()=>{ if(ghCurrent)ghOpenFile(ghCurrent.path); };
+async function ghSaveFile(){
   if(!ghCurrent){ ghSetMsg('まずファイルを選んでね'); return; }
-  if(!confirm('「' + ghCurrent.path + '」を保存しますか？\nGitHubに反映され、1分ほどでサイトに反映されます。書き方を間違えるとアプリが動かなくなることがあります。'))return;
+  if(!confirm('「' + ghCurrent.path + '」を保存しますか？\nGitHubに反映され、1分ほどでサイトに反映されます。'))return;
   ghSetMsg('保存中…');
   try{
     const res = await ghApi('/contents/' + encodeURIComponent(ghCurrent.path), {
@@ -616,10 +669,63 @@ $('ghSave').onclick = async ()=>{
       })
     });
     if(res && res.content && res.content.sha)ghCurrent.sha = res.content.sha;
+    ghDirty = false;
+    ghUpdateMeta();
     ghSetMsg('保存しました。1分ほどでサイトに反映されます。');
     showToast('ファイルを保存しました');
+    ghListFiles().catch(()=>{});
   }catch(e){
     console.warn('gh save failed', e);
-    ghSetMsg('保存できませんでした。ファイルが他の方法で更新されている場合は「読み直す」を押してから保存し直してね。' + e.message);
+    ghSetMsg('保存できませんでした。' + ghErrText(e));
+  }
+}
+$('ghSave').onclick = ghSaveFile;
+$('ghSaveTop').onclick = ghSaveFile;
+$('ghCreate').onclick = async ()=>{
+  if(!ghTokenVal()){ ghSetMsg('先にトークンで接続してね'); return; }
+  const name = ($('ghNewName').value || '').trim();
+  if(!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)){ ghSetMsg('ファイル名は半角英数字と . _ - だけ使えます（例：test.html）'); return; }
+  if(ghFileCache.some(f=>f.path === name)){ ghSetMsg('その名前のファイルは既にあります'); return; }
+  if(!confirm('ファイル「' + name + '」を追加しますか？'))return;
+  ghSetMsg('追加中…');
+  try{
+    const res = await ghApi('/contents/' + encodeURIComponent(name), {
+      method: 'PUT',
+      body: JSON.stringify({message: '管理画面から ' + name + ' を追加', content: b64encodeUtf8('\n')})
+    });
+    $('ghNewName').value = '';
+    await ghListFiles();
+    ghSetMsg('ファイルを追加しました');
+    showToast('ファイルを追加しました');
+    if(res && !GH_BINARY.test(name))ghOpenFile(name);
+  }catch(e){
+    console.warn('gh create failed', e);
+    ghSetMsg('追加できませんでした。' + ghErrText(e));
+  }
+};
+$('ghDelete').onclick = async ()=>{
+  if(!ghCurrent){ ghSetMsg('まずファイルを選んでね'); return; }
+  const path = ghCurrent.path;
+  if(!confirm('ファイル「' + path + '」を削除しますか？\nサイトから消えます。元に戻すにはGitHubの履歴から復元が必要です。'))return;
+  if(!confirm('本当に削除しますか？（確認2回目）\n対象：' + path))return;
+  ghSetMsg('削除中…');
+  try{
+    await ghApi('/contents/' + encodeURIComponent(path), {
+      method: 'DELETE',
+      body: JSON.stringify({message: '管理画面から ' + path + ' を削除', sha: ghCurrent.sha})
+    });
+    ghCurrent = null; ghDirty = false;
+    $('fileEditor').classList.add('hidden');
+    $('ghSave').classList.add('hidden');
+    $('ghReload').classList.add('hidden');
+    $('ghToolbar').style.display = 'none';
+    $('ghCurrentFile').textContent = '';
+    $('ghMeta').textContent = '';
+    await ghListFiles();
+    ghSetMsg('「' + path + '」を削除しました。1分ほどでサイトに反映されます。');
+    showToast('ファイルを削除しました');
+  }catch(e){
+    console.warn('gh delete failed', e);
+    ghSetMsg('削除できませんでした。' + ghErrText(e));
   }
 };

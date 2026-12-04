@@ -18,6 +18,10 @@
   .admin-sec{display:none}
   .admin-sec.active{display:block}
   .file-list button{margin:2px 4px 2px 0}
+  .gh-files{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+  .gh-file{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff5f6;border:1px solid #ffd6de;color:#7a4453;border-radius:10px;padding:10px 12px;font-size:14px;cursor:pointer;text-align:left;width:100%}
+  .gh-file.active{background:#ff5d8f;color:#fff;border-color:#ff5d8f;font-weight:700}
+  .gh-file .gh-size{font-size:12px;opacity:.75;flex:none}
   #fileEditor{width:100%;min-height:340px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.5;border:1px solid #ffd6de;border-radius:12px;padding:10px;background:#fffafa;color:#333;box-sizing:border-box}
   @media (min-width:900px){
     .admin-layout{flex-direction:row;align-items:flex-start}
@@ -101,13 +105,20 @@
 </section>
 <section class="admin-sec" id="sec-files">
 <div class="card"><h2>📝 ファイル編集（GitHub）</h2>
-<p class="muted">アプリのファイル（index.html / app.js / style.css など）をここから直接編集して保存できます。保存するとGitHubに反映され、1分ほどでサイトに反映されます。<b>書き方を間違えるとアプリが動かなくなることがあるので、慎重に編集してね。</b></p>
-<p class="muted">編集にはGitHubのアクセストークン（このリポジトリのContents書き込み権限）が必要です。トークンはこのタブを開いている間だけ保持され、サーバーには送られません（GitHub APIへの通信を除く）。</p>
-<div class="row"><input id="ghToken" type="password" placeholder="GitHubトークン（ghp_… / github_pat_…）"><button id="ghConnect">接続する</button></div>
+<p class="muted">アプリのファイルをここから追加・編集・削除できます。保存するとGitHubに反映され、1分ほどでサイトに反映されます。<b>書き方を間違えるとアプリが動かなくなることがあるので、慎重に編集してね。</b></p>
+<p class="muted">編集にはGitHubのアクセストークン（リポジトリ「aaa」の Contents：読み書き権限）が必要です。トークンはこのタブを開いている間だけ保持されます。</p>
+<div class="row"><input id="ghToken" type="password" placeholder="GitHubトークン（github_pat_…）"><button id="ghConnect">接続する</button></div>
 <p id="ghMsg" class="muted"></p>
-<div class="file-list" id="ghFileList"></div>
+<div id="ghFileList" class="gh-files"></div>
+<div class="row"><input id="ghNewName" placeholder="新しいファイル名（例：test.html）"><button id="ghCreate" class="secondary">＋ ファイルを追加</button></div>
 <p id="ghCurrentFile" class="muted"></p>
+<div class="row" id="ghToolbar" style="display:none">
+<button id="ghSaveTop">保存する</button>
+<button id="ghReloadTop" class="small secondary">読み直す</button>
+<button id="ghDelete" class="small danger">このファイルを削除</button>
+</div>
 <textarea id="fileEditor" class="hidden" spellcheck="false"></textarea>
+<p id="ghMeta" class="muted"></p>
 <div class="row"><button id="ghSave" class="hidden">保存する（GitHubに反映）</button><button id="ghReload" class="small secondary hidden">読み直す</button></div>
 <p class="muted">元に戻したいときは、GitHubの履歴（コミット）から前の内容に戻せます。困ったらうんちに言ってね。</p></div>
 </section>
@@ -129,4 +140,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="admin.js?v=20261205c"></script></body></html>
+<script src="admin.js?v=20261205d"></script></body></html>
