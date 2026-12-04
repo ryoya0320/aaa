@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-settings'; // アプリの版（状態チェックに表示。更新したらここも変える）
+const APP_VERSION='2026-12-05-autoupdate'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -2321,7 +2321,10 @@ function pushNotifLog(title,body){
   if(S.notifLog.length>20)S.notifLog=S.notifLog.slice(-20);
 }
 function showNotif(title,body){
-  pushNotifLog(title,body);saveLocal();renderNotifCenter();showToast(title+'：'+body);
+  pushNotifLog(title,body);saveLocal();renderNotifCenter();
+  const justUpdated=Date.now()-parseInt(localStorage.getItem('eternity_just_updated')||'0',10)<20000;
+  if(justUpdated)return; // 更新した直後は通知もトーストも出さない（通知センターへの記録だけ残す）
+  showToast(title+'：'+body);
   if(('Notification' in window)&&Notification.permission==='granted'){
     try{new Notification(title,{body,icon:'icon-192.png'})}catch(e){}
   }
@@ -2377,6 +2380,7 @@ $('forceUpdate').onclick=async()=>{
       for(const k of keys){ try{ await caches.delete(k); }catch(e){} }
     }
   }catch(e){ console.warn('force update cleanup failed',e); }
+  try{ localStorage.setItem('eternity_just_updated',String(Date.now())); }catch(e){}
   const url=new URL(location.href);
   url.searchParams.set('u',String(Date.now()));
   location.replace(url.toString());
@@ -2405,3 +2409,33 @@ if(!S.linked)setSyncStatus('オフライン（この端末だけに保存）');
 else if(auth&&!authReady)setSyncStatus('ログイン状態を確認中…'); // 認証が確定したら onAuthStateChanged が同期を始める
 else if(auth&&auth.currentUser)startSync();
 else setSyncStatus('同期するにはログインしてね');
+
+// ---------- アプリの自動更新 ----------
+// version.json を定期的に見に行き、版が違ったら自動で読み直す（アプリを閉じなくても更新される）
+async function checkAppUpdate(){
+  try{
+    const res=await fetch('version.json?ts='+Date.now(),{cache:'no-store'});
+    if(!res.ok)return;
+    const j=await res.json();
+    if(!j||!j.version||j.version===APP_VERSION)return;
+    const last=parseInt(localStorage.getItem('eternity_last_auto_update')||'0',10);
+    if(Date.now()-last<5*60*1000)return; // 繰り返し防止：自動更新は5分に1回まで
+    localStorage.setItem('eternity_last_auto_update',String(Date.now()));
+    try{ localStorage.setItem('eternity_just_updated',String(Date.now())); }catch(e){}
+    showToast('新しい版に更新します…');
+    try{
+      if('serviceWorker' in navigator){
+        const regs=await navigator.serviceWorker.getRegistrations();
+        for(const r of regs){ try{ await r.update(); }catch(e){} }
+      }
+    }catch(e){}
+    setTimeout(()=>{
+      const url=new URL(location.href);
+      url.searchParams.set('u',String(Date.now()));
+      location.replace(url.toString());
+    },600);
+  }catch(e){ /* オフライン時は何もしない */ }
+}
+setInterval(checkAppUpdate,5*60*1000);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible')checkAppUpdate(); });
+setTimeout(checkAppUpdate,3000);
