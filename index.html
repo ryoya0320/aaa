@@ -127,9 +127,10 @@
 <input id="diarySearch" placeholder="日記を検索（タイトル・本文）"><div id="diaryList"></div></div>
 </div>
 <div class="rec-sec" id="rec-album">
-<div class="card"><h2>📷 アルバム</h2><p class="muted">写真はこの端末の中だけに保存されます（localStorage）。たくさん入れると重くなるので、10枚くらいまでにしてね。</p>
+<div class="card"><h2>📷 ふたりのアルバム</h2><p class="muted">ふたりで共有するアルバムです。追加した写真は相手のアルバムにも届きます。タップすると大きく見られます。</p>
 <input type="file" id="photoInput" accept="image/*"><input id="photoComment" placeholder="写真のコメント">
-<button id="addPhoto">写真を追加する</button><div class="albumgrid" id="albumGrid"></div></div>
+<button id="addPhoto">写真を追加する</button><div class="albumgrid" id="sharedAlbumGrid"></div>
+<div id="legacyAlbumWrap" class="hidden"><h3>この端末だけの写真（前のアルバム）</h3><p class="muted">共有アルバムにする前に、この端末にだけ保存された写真です。相手には見えません。</p><div class="albumgrid" id="albumGrid"></div></div></div>
 </div>
 <div class="rec-sec" id="rec-todo">
 <div class="card"><h2>✅ TODO・買い物リスト</h2><input id="todoText" placeholder="やること・買うもの">
@@ -285,7 +286,7 @@
 <p class="muted">※連携すると、Firebase（Google）を使って2台のスマホで同期します。つくる側は何も入力しません。参加する側だけがコードを1回入れます。</p></div>
 <div class="card"><h2>🔄 同期</h2>
 <p id="syncStatusCard">同期：オフライン（この端末だけに保存）</p>
-<p class="muted">ふたりの共有ルームは、つくる側が作った1つの招待コードです。参加する側は招待リンクを開くか、コードを1回入れるだけ。ログインして連携すると、チャットやカレンダーなどの変更が数秒で相手にも届きます。写真（アルバム）は大きすぎて同期できないので、この端末だけに残ります。同期がうまくいかないときも、この端末では今まで通り使えます。</p>
+<p class="muted">ふたりの共有ルームは、つくる側が作った1つの招待コードです。参加する側は招待リンクを開くか、コードを1回入れるだけ。ログインして連携すると、チャットやカレンダーなどの変更が数秒で相手にも届きます。アルバムの写真もふたりで共有されます。同期がうまくいかないときも、この端末では今まで通り使えます。</p>
 <p class="muted">✓ 同期はFirebaseで動いています。ルールは期限なしで、ログインした人だけが、招待コードを知っている部屋のデータを読み書きできます。管理設定（質問・メンテナンス・BAN）は管理者だけが変更できます。</p>
 <button id="syncNow">今すぐ同期する</button><button class="secondary" id="syncRetryBtn">同期をやり直す</button></div>
 <div class="card"><h2>🩺 状態チェック</h2>
@@ -362,4 +363,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="app.js?v=20261205p"></script></body></html>
+<script src="app.js?v=20261205q"></script></body></html>

@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-fix10'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-fix11'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -9,7 +9,7 @@ function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){
 function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll();scheduleSync()}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function saveAsync(){const run=()=>{saveLocal();scheduleSync()};if(window.requestIdleCallback){try{requestIdleCallback(run,{timeout:500});return}catch(e){}}setTimeout(run,0)}
-let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',roomId:'',uid:'',love:20,moodMe:'',moodPartner:'',moodByUid:{},word:'',messages:[],events:[],diary:[],album:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},wallet:{coins:0,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:''},bestScores:{tap:0,catch:0,quiz:0,memory:0},soundOn:true,moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
+let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',roomId:'',uid:'',love:20,moodMe:'',moodPartner:'',moodByUid:{},word:'',messages:[],events:[],diary:[],album:[],albumPhotos:[],albumDeletedIds:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},wallet:{coins:0,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:''},bestScores:{tap:0,catch:0,quiz:0,memory:0},soundOn:true,moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
 // Migration for data saved by earlier versions
 if(!S.futariTime)S.futariTime='21:00';
 if(!S.notif)S.notif={msg:true,daily:true,anni:true};
@@ -42,6 +42,8 @@ function normalizeState(){
   S.events=arr(S.events);S.diary=arr(S.diary);S.album=arr(S.album);S.todos=arr(S.todos);S.bucket=arr(S.bucket);
   S.answers=arr(S.answers);S.letters=arr(S.letters);S.annis=arr(S.annis);S.moodLog=arr(S.moodLog);S.notifLog=arr(S.notifLog);
   S.deletedMsgIds=arr(S.deletedMsgIds).filter(x=>typeof x==='string');
+  S.albumPhotos=arr(S.albumPhotos).filter(p=>p&&typeof p==='object'&&p.mediaId);
+  S.albumDeletedIds=arr(S.albumDeletedIds).filter(x=>typeof x==='string');
   S.pet=obj(S.pet);if(typeof S.pet.xp!=='number')S.pet.xp=0;if(typeof S.pet.pebbles!=='number')S.pet.pebbles=0;S.pet.decor=arr(S.pet.decor);
   S.notif=obj(S.notif);S.pushSubs=obj(S.pushSubs);S.members=obj(S.members);S._sectionTs=obj(S._sectionTs);S.lastRead=obj(S.lastRead);
   for(const k in S.members){const m=S.members[k];if(!m||typeof m!=='object'||Array.isArray(m)){delete S.members[k];continue}S.members[k]={email:typeof m.email==='string'?m.email:'',name:typeof m.name==='string'?m.name:'',birth:typeof m.birth==='string'?m.birth:'',avatar:typeof m.avatar==='string'?m.avatar:'',lastSeen:typeof m.lastSeen==='number'?m.lastSeen:0}}
@@ -588,6 +590,7 @@ const SECTIONS={
   chat:['messages','lastRead','deletedMsgIds'],
   calendar:['events'],
   diary:['diary'],
+  album:['albumPhotos','albumDeletedIds'], // ふたりの共有アルバム。写真データ本体は media サブコレクションに置き、ここには軽い索引だけを同期する
   todos:['todos','bucket'],
   questions:['answers','qIndex','futariTime'],
   letters:['letters'],
@@ -701,7 +704,7 @@ async function pushToFirestore(){
   lastPushed=snap;saveLocal();
   markSyncOk();
 }
-const SECTION_TYPES={messages:'array',events:'array',diary:'array',todos:'array',bucket:'array',answers:'array',letters:'array',annis:'array',moodLog:'array',moodByUid:'object',pet:'object',wallet:'object',bestScores:'object',pushSubs:'object',members:'object',lastRead:'object'};
+const SECTION_TYPES={messages:'array',events:'array',diary:'array',todos:'array',bucket:'array',answers:'array',letters:'array',annis:'array',moodLog:'array',albumPhotos:'array',albumDeletedIds:'array',moodByUid:'object',pet:'object',wallet:'object',bestScores:'object',pushSubs:'object',members:'object',lastRead:'object'};
 function mergeLastRead(remote){
   if(!remote||typeof remote!=='object'||Array.isArray(remote))return;
   if(!S.lastRead||typeof S.lastRead!=='object')S.lastRead={};
@@ -739,6 +742,28 @@ function mergeMessages(remote){
   const localOnly=merged.some(m=>!remoteIds.has(m.id));
   const after=JSON.stringify(merged.map(m=>[m.id,m.reactions||{}]));
   if(before!==after){S.messages=merged;return {changed:true,localOnly}}
+  return {changed:false,localOnly};
+}
+// アルバムもメッセージと同じく id 単位で合体し、削除は tombstone（albumDeletedIds）で伝える。
+// セクション時刻で丸ごと差し替えると、同時に追加した相手の写真が消えてしまうため。
+function mergeAlbumDeletedIds(remote){
+  if(!Array.isArray(remote))return;
+  if(!Array.isArray(S.albumDeletedIds))S.albumDeletedIds=[];
+  const set=new Set(S.albumDeletedIds);
+  remote.forEach(id=>{if(typeof id==='string')set.add(id)});
+  S.albumDeletedIds=[...set].slice(-300);
+}
+function mergeAlbumPhotos(remote){
+  if(!Array.isArray(remote))return {changed:false,localOnly:false};
+  const deleted=new Set(S.albumDeletedIds||[]);
+  const before=JSON.stringify((S.albumPhotos||[]).map(p=>p.id));
+  const byId=new Map();
+  (S.albumPhotos||[]).forEach(p=>{if(p&&p.id&&p.mediaId&&!deleted.has(p.id))byId.set(p.id,p)});
+  remote.forEach(p=>{if(p&&p.id&&p.mediaId&&!deleted.has(p.id)&&!byId.has(p.id))byId.set(p.id,p)});
+  const merged=[...byId.values()].sort((a,b)=>((a.ts||0)-(b.ts||0))||String(a.id).localeCompare(String(b.id)));
+  const remoteIds=new Set(remote.map(p=>p&&p.id));
+  const localOnly=merged.some(p=>!remoteIds.has(p.id));
+  if(JSON.stringify(merged.map(p=>p.id))!==before){S.albumPhotos=merged;return {changed:true,localOnly}}
   return {changed:false,localOnly};
 }
 function applyRemoteSection(sec,data){
@@ -798,6 +823,14 @@ function startSync(){
             S._sectionTs[sec]=Math.max(S._sectionTs[sec]||0,remoteTs[sec]||0);
             continue;
           }
+          if(sec==='album'){
+            mergeAlbumDeletedIds(data.albumDeletedIds);
+            const am=mergeAlbumPhotos(data.albumPhotos);
+            if(am.changed)applied=true;
+            if(am.localOnly)chatHealNeeded=true;
+            S._sectionTs[sec]=Math.max(S._sectionTs[sec]||0,remoteTs[sec]||0);
+            continue;
+          }
           if((remoteTs[sec]||0)>(S._sectionTs[sec]||0)){applyRemoteSection(sec,data);S._sectionTs[sec]=remoteTs[sec];applied=true}
         }
         if(applied){
@@ -833,6 +866,14 @@ function startSync(){
           const mm=mergeMessages(data.messages);
           if(data.lastRead)mergeLastRead(data.lastRead);
           if(mm.changed)applied=true;
+          S._sectionTs[sec]=Math.max(S._sectionTs[sec]||0,remoteTs[sec]||0);
+          continue;
+        }
+        if(sec==='album'){
+          mergeAlbumDeletedIds(data.albumDeletedIds);
+          const am=mergeAlbumPhotos(data.albumPhotos);
+          if(am.changed)applied=true;
+          if(am.localOnly)chatHealNeeded=true;
           S._sectionTs[sec]=Math.max(S._sectionTs[sec]||0,remoteTs[sec]||0);
           continue;
         }
@@ -1974,12 +2015,63 @@ window.delDiary=id=>{S.diary=S.diary.filter(d=>d.id!==id);save()};
 window.editDiary=id=>{const d=S.diary.find(x=>x.id===id);if(!d)return;const t=prompt('タイトル',d.title);if(t!==null)d.title=t;const b=prompt('本文',d.body);if(b!==null)d.body=b;save()};
 $('saveDiary').onclick=()=>{const t=$('diaryTitle').value.trim(),b=$('diaryBody').value.trim();if(!t&&!b){alert('タイトルか本文を書いてね');return}S.diary.push({id:uid(),date:$('diaryDate').value||todayStr(),title:t||'無題',mood:$('diaryMood').value,body:b,from:myUid(),name:myDisplayName()});$('diaryTitle').value='';$('diaryBody').value='';addPetXp(3,2);save()};
 $('diarySearch').addEventListener('input',renderDiary);
-// album
+// album（ふたりの共有アルバム＋この端末だけの旧アルバム）
+let albumObserver=null;
+function fillAlbumMedia(el){
+  const id=el.dataset.albumMedia;if(!id||el.dataset.done)return;el.dataset.done='1';
+  loadMedia(id).then(o=>{
+    if(!o||!o.url){el.innerHTML='<div class="media-error">読み込めませんでした</div>';return}
+    el.innerHTML='';
+    const img=document.createElement('img');img.src=o.url;img.alt='';
+    img.onclick=()=>{const v=$('mediaViewer'),vi=$('mediaViewerImg');if(v&&vi){vi.src=o.url;v.classList.remove('hidden')}};
+    el.appendChild(img);
+  }).catch(()=>{el.innerHTML='<div class="media-error">読み込めませんでした</div>'});
+}
+function hydrateAlbumMedia(box){
+  if(!box)return;
+  if(typeof IntersectionObserver==='undefined'){box.querySelectorAll('[data-album-media]').forEach(fillAlbumMedia);return}
+  if(!albumObserver)albumObserver=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting){fillAlbumMedia(e.target);albumObserver.unobserve(e.target)}})},{rootMargin:'200px'});
+  box.querySelectorAll('[data-album-media]').forEach(el=>{if(!el.dataset.done)albumObserver.observe(el)});
+}
 function renderAlbum(){
-  $('albumGrid').innerHTML=S.album.slice().reverse().map(p=>'<div><img src="'+p.data+'"><div>'+esc(p.comment||'')+' <span class="muted">'+p.date+'</span></div><button class="small danger" onclick="delPhoto(\''+p.id+'\')">削除</button></div>').join('')||'<p class="muted">写真はまだありません</p>';
+  const grid=$('sharedAlbumGrid');
+  if(grid){
+    const list=(S.albumPhotos||[]).slice().sort((a,b)=>((b.ts||0)-(a.ts||0))||String(b.id).localeCompare(String(a.id)));
+    grid.innerHTML=list.map(p=>'<div class="album-cell"><div data-album-media="'+esc(p.mediaId)+'"><div class="media-loading">🖼️ 読み込み中…</div></div><div>'+esc(p.comment||'')+' <span class="muted">'+esc(p.date||'')+'</span></div><button class="small danger" onclick="delSharedPhoto(\''+p.id+'\')">削除</button></div>').join('')||'<p class="muted">写真はまだありません。ふたりの思い出を追加してね</p>';
+    hydrateAlbumMedia(grid);
+  }
+  const wrap=$('legacyAlbumWrap');
+  if(wrap){
+    if(S.album&&S.album.length){wrap.classList.remove('hidden');$('albumGrid').innerHTML=S.album.slice().reverse().map(p=>'<div><img src="'+p.data+'"><div>'+esc(p.comment||'')+' <span class="muted">'+p.date+'</span></div><button class="small danger" onclick="delPhoto(\''+p.id+'\')">削除</button></div>').join('')}
+    else wrap.classList.add('hidden');
+  }
 }
 window.delPhoto=id=>{S.album=S.album.filter(p=>p.id!==id);save()};
-$('addPhoto').onclick=()=>{const f=$('photoInput').files[0];if(!f){alert('写真を選んでね');return}const r=new FileReader();r.onload=()=>{try{S.album.push({id:uid(),data:r.result,comment:$('photoComment').value,date:todayStr()});$('photoComment').value='';$('photoInput').value='';save()}catch(e){alert('容量がいっぱいです。写真を減らしてね')}};r.readAsDataURL(f)};
+window.delSharedPhoto=id=>{
+  const p=(S.albumPhotos||[]).find(x=>x.id===id);if(!p)return;
+  if(!confirm('この写真をふたりのアルバムから削除しますか？'))return;
+  if(!Array.isArray(S.albumDeletedIds))S.albumDeletedIds=[];
+  if(!S.albumDeletedIds.includes(id))S.albumDeletedIds.push(id);
+  S.albumPhotos=S.albumPhotos.filter(x=>x.id!==id);
+  deleteMedia(p.mediaId);
+  save();
+};
+$('addPhoto').onclick=async ()=>{
+  const f=$('photoInput').files[0];if(!f){alert('写真を選んでね');return}
+  if(!S.linked||!getRoomId()||!auth||!auth.currentUser){showToast('共有アルバムにはログインと連携が必要です');return}
+  const btn=$('addPhoto');btn.disabled=true;const orig=btn.textContent;btn.textContent='アップロード中…';
+  try{
+    const cp=await compressPhoto(f);
+    const mediaId=uid();
+    await uploadMediaChunks(mediaId,{type:'photo',album:true,createdBy:myChatId(),createdAt:Date.now(),w:cp.w,h:cp.h,mime:'image/jpeg',size:f.size},cp.b64,'album-'+mediaId);
+    const out={type:'photo',url:'data:image/jpeg;base64,'+cp.b64,w:cp.w,h:cp.h};mediaCache.set(mediaId,out);try{localStorage.setItem('eternity-media-'+mediaId,JSON.stringify(out))}catch(e){}
+    S.albumPhotos.push({id:uid(),mediaId,comment:$('photoComment').value,date:todayStr(),ts:Date.now(),by:myChatId()});
+    $('photoComment').value='';$('photoInput').value='';
+    save();
+    showToast('アルバムに追加しました');
+  }catch(e){console.warn('album upload failed',e);showToast('追加できませんでした。ネットを確認してね')}
+  btn.disabled=false;btn.textContent=orig;
+};
 // todo
 function renderTodos(){
   $('todoList').innerHTML=S.todos.map(t=>'<div class="item"><input type="checkbox" style="width:auto" '+(t.done?'checked':'')+' onchange="toggleTodo(\''+t.id+'\')"> <span style="'+(t.done?'text-decoration:line-through;opacity:.6':'')+'">'+esc(t.text)+'</span> <span class="pill">'+esc(t.who)+'</span> <button class="small danger" onclick="delTodo(\''+t.id+'\')">削除</button></div>').join('')||'<p class="muted">TODOはありません</p>';
