@@ -236,6 +236,7 @@ button:disabled{opacity:.55}
 @keyframes confettifall{0%{transform:translateY(0) rotate(0deg);opacity:1}100%{transform:translateY(105vh) rotate(560deg);opacity:.7}}
 /* Full-screen views: maintenance / banned */
 .fullscreen-view{position:fixed;inset:0;background:linear-gradient(180deg,#fff0f3,#fff5f6);z-index:200;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
+body.scroll-locked{position:fixed;left:0;right:0;width:100%;overflow:hidden;overscroll-behavior:none}
 .fullscreen-view.hidden{display:none}
 .fs-inner{max-width:420px}
 .fs-inner h2{font-size:24px;color:#ff5d8f}

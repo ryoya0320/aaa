@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-fix9'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-fix10'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -507,12 +507,19 @@ function isBanned(){
   if(room&&banConfig.rooms.map(r=>String(r).toLowerCase()).includes(room))return true;
   return false;
 }
+let fsLockY=null;
+function setFsScrollLock(on){
+  const b=document.body;if(!b)return;
+  if(on){if(fsLockY===null){fsLockY=window.scrollY||document.documentElement.scrollTop||0;b.style.top=(-fsLockY)+'px';b.classList.add('scroll-locked')}}
+  else if(fsLockY!==null){b.classList.remove('scroll-locked');b.style.top='';const y=fsLockY;fsLockY=null;window.scrollTo(0,y)}
+}
 function applyAccessState(){
   const maint=!!appConfig.maintenance&&!isOwner();
   const banned=isBanned();
   const mv=$('maintenanceView'),bv=$('banView');
   if(mv){mv.classList.toggle('hidden',!maint);const mm=$('maintenanceMsg');if(mm)mm.textContent=appConfig.message||'メンテナンス中です。少し待ってね'}
   if(bv)bv.classList.toggle('hidden',!banned);
+  setFsScrollLock(maint||banned);
   if(banned){stopSync();stopCallListener();endCallLocal('ended',true);setSyncStatus('利用停止中')}
   else if(maint){stopSync();stopCallListener();endCallLocal('ended',true);setSyncStatus('メンテナンス中')}
   else if(S.linked&&auth&&auth.currentUser&&!syncStarted){startSync()}
