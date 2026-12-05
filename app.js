@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-fix8'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-fix9'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -1476,11 +1476,12 @@ $('recCancel').onclick=()=>stopRecording(false);
 $('recSend').onclick=()=>stopRecording(true);
 // キーボード表示でチャット画面の高さを合わせる（iOS対策）
 if(window.visualViewport){
-  const applyChatH=()=>{document.documentElement.style.setProperty('--chat-h',window.visualViewport.height+'px');if(document.body.classList.contains('chat-open')){const box=$('chatBox');if(box)box.scrollTop=box.scrollHeight}};
+  const applyChatH=()=>{document.documentElement.style.setProperty('--chat-h',window.visualViewport.height+'px');document.documentElement.style.setProperty('--chat-top',window.visualViewport.offsetTop+'px');if(document.body.classList.contains('chat-open')){const box=$('chatBox');if(box)box.scrollTop=box.scrollHeight}};
   window.visualViewport.addEventListener('resize',applyChatH);
+  window.visualViewport.addEventListener('scroll',applyChatH);
   applyChatH();
 }
-function onPartnerMessage(t){if(S.notif&&S.notif.msg){showNotif('パートナーからのメッセージ',t);if(!$('page-chat').classList.contains('active')){S.unreadChat=(S.unreadChat||0)+1;saveLocal();renderBadge()}}}
+function onPartnerMessage(t){if(S.notif&&S.notif.msg){showNotif('パートナーからのメッセージ',t,{skipLocal:pushActive()});if(!$('page-chat').classList.contains('active')){S.unreadChat=(S.unreadChat||0)+1;saveLocal();renderBadge()}}}
 
 // --- リアクション・返信・削除（長押しメニュー／ダブルタップ） ---
 function setReaction(id,emoji){
@@ -2448,15 +2449,17 @@ function pushNotifLog(title,body){
   S.notifLog=S.notifLog||[];S.notifLog.push({title,body,time:new Date().toLocaleString('ja-JP')});
   if(S.notifLog.length>20)S.notifLog=S.notifLog.slice(-20);
 }
-function showNotif(title,body){
+function showNotif(title,body,opts){
   pushNotifLog(title,body);saveLocal();renderNotifCenter();
   const justUpdated=Date.now()-parseInt(localStorage.getItem('eternity_just_updated')||'0',10)<20000;
   if(justUpdated)return; // 更新した直後は通知もトーストも出さない（通知センターへの記録だけ残す）
   showToast(title+'：'+body);
+  if(opts&&opts.skipLocal)return; // プッシュ通知が別に届く場合はローカル通知を出さない（二重通知の防止）
   if(('Notification' in window)&&Notification.permission==='granted'){
     try{new Notification(title,{body,icon:'icon-192.png'})}catch(e){}
   }
 }
+function pushActive(){return pushSubSaved===true||myPushState==='有効'}
 let lastDateSeen=todayStr();
 function checkReminders(){
   const now=new Date();const hh=String(now.getHours()).padStart(2,'0'),mm=String(now.getMinutes()).padStart(2,'0');
