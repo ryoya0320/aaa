@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-fix12'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-fix13'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -9,7 +9,7 @@ function load(){try{return JSON.parse(localStorage.getItem(KEY))||null}catch(e){
 function save(){localStorage.setItem(KEY,JSON.stringify(S));renderAll();scheduleSync()}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 function saveAsync(){const run=()=>{saveLocal();scheduleSync()};if(window.requestIdleCallback){try{requestIdleCallback(run,{timeout:500});return}catch(e){}}setTimeout(run,0)}
-let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',roomId:'',uid:'',love:20,moodMe:'',moodPartner:'',moodByUid:{},word:'',messages:[],events:[],diary:[],album:[],albumPhotos:[],albumDeletedIds:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},wallet:{coins:0,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:''},bestScores:{tap:0,catch:0,quiz:0,memory:0},soundOn:true,moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
+let S=load()||{myName:'',partnerName:'',anniv:'',myBirth:'',partnerBirth:'',code:makeCode(),linked:false,linkedCode:'',roomId:'',uid:'',love:20,moodMe:'',moodPartner:'',moodByUid:{},word:'',messages:[],events:[],diary:[],album:[],albumPhotos:[],albumDeletedIds:[],clientErrors:[],todos:[],bucket:[],answers:[],letters:[],annis:[],qIndex:0,futariTime:'21:00',notif:{msg:true,daily:true,anni:true},pet:{xp:0,pebbles:0,decor:[]},wallet:{coins:0,goal:1000,goalName:'デート基金',earnedToday:0,earnedDate:''},bestScores:{tap:0,catch:0,quiz:0,memory:0},soundOn:true,moodLog:[],notifLog:[],unreadChat:0,lastDailyNotified:'',lastAnniNotified:'',qDate:''};
 // Migration for data saved by earlier versions
 if(!S.futariTime)S.futariTime='21:00';
 if(!S.notif)S.notif={msg:true,daily:true,anni:true};
@@ -44,9 +44,10 @@ function normalizeState(){
   S.deletedMsgIds=arr(S.deletedMsgIds).filter(x=>typeof x==='string');
   S.albumPhotos=arr(S.albumPhotos).filter(p=>p&&typeof p==='object'&&p.mediaId);
   S.albumDeletedIds=arr(S.albumDeletedIds).filter(x=>typeof x==='string');
+  S.clientErrors=arr(S.clientErrors).filter(x=>x&&typeof x==='object').slice(-30);
   S.pet=obj(S.pet);if(typeof S.pet.xp!=='number')S.pet.xp=0;if(typeof S.pet.pebbles!=='number')S.pet.pebbles=0;S.pet.decor=arr(S.pet.decor);
   S.notif=obj(S.notif);S.pushSubs=obj(S.pushSubs);S.members=obj(S.members);S._sectionTs=obj(S._sectionTs);S.lastRead=obj(S.lastRead);
-  for(const k in S.members){const m=S.members[k];if(!m||typeof m!=='object'||Array.isArray(m)){delete S.members[k];continue}S.members[k]={email:typeof m.email==='string'?m.email:'',name:typeof m.name==='string'?m.name:'',birth:typeof m.birth==='string'?m.birth:'',avatar:typeof m.avatar==='string'?m.avatar:'',lastSeen:typeof m.lastSeen==='number'?m.lastSeen:0}}
+  for(const k in S.members){const m=S.members[k];if(!m||typeof m!=='object'||Array.isArray(m)){delete S.members[k];continue}const rec={email:typeof m.email==='string'?m.email:'',name:typeof m.name==='string'?m.name:'',birth:typeof m.birth==='string'?m.birth:'',avatar:typeof m.avatar==='string'?m.avatar:'',lastSeen:typeof m.lastSeen==='number'?m.lastSeen:0};if(m.adminProfile&&typeof m.adminProfile==='object'&&!Array.isArray(m.adminProfile))rec.adminProfile={name:typeof m.adminProfile.name==='string'?m.adminProfile.name:'',birth:typeof m.adminProfile.birth==='string'?m.adminProfile.birth:'',avatar:typeof m.adminProfile.avatar==='string'?m.adminProfile.avatar:'',at:typeof m.adminProfile.at==='number'?m.adminProfile.at:0};if(Array.isArray(m.loginLog))rec.loginLog=m.loginLog.filter(x=>x&&typeof x==='object').slice(-20).map(x=>({at:typeof x.at==='number'?x.at:0,ua:typeof x.ua==='string'?x.ua.slice(0,120):''}));S.members[k]=rec}
   S.moodByUid=obj(S.moodByUid);
   for(const k in S.moodByUid){const e=S.moodByUid[k];if(!e||typeof e!=='object'||Array.isArray(e)){delete S.moodByUid[k];continue}S.moodByUid[k]={mood:typeof e.mood==='string'?e.mood:'',date:typeof e.date==='string'?e.date:''}}
   seedMoodMigration();
@@ -181,7 +182,7 @@ if(auth){
     authReady=true; // 最初の認証確定。ここから同期を始めてよい
     permRecoveryTried=false; // ログイン状態が変わったら権限回復をリセットする
     S.uid=user?user.uid:'';
-    if(user){restoreAccountProfile();touchMember();if(S.linked)save();else saveLocal()}
+    if(user){restoreAccountProfile();touchMember();try{const mr=S.members[S.uid];if(mr){if(!Array.isArray(mr.loginLog))mr.loginLog=[];const lastL=mr.loginLog[mr.loginLog.length-1];if(!lastL||Date.now()-lastL.at>5*60000){mr.loginLog.push({at:Date.now(),ua:String(navigator.userAgent||'').slice(0,120)});mr.loginLog=mr.loginLog.slice(-20)}}}catch(e){} if(S.linked)save();else saveLocal()}
     saveLocal();updateAuthUI();
     if(!user){try{const le=localStorage.getItem('eternity-last-email');const ei=$('authEmail');if(ei&&!ei.value&&le)ei.value=le}catch(e){}}
     startConfigListeners(); // ログイン状態でconfigの読み直し（権限エラーからの回復）
@@ -477,7 +478,12 @@ async function sendChatPush(text){
 // Firestoreの config コレクションを管理画面（admin.html）から操作する。
 // config/questions {list, todayOverride} / config/app {maintenance, message} / config/bans {uids, rooms}
 const OWNER_EMAIL='r3815027@gmail.com';
-let appConfig={maintenance:false,message:''};
+let appConfig={maintenance:false,message:'',features:{games:true,calls:true}};
+function applyFeatureFlags(){
+  const f=appConfig.features||{games:true,calls:true};
+  const gb=document.querySelector('.bottomnav [data-page="games"]');
+  if(gb){gb.style.display=f.games===false?'none':'';if(f.games===false&&gb.classList.contains('active')){const hb=document.querySelector('.bottomnav [data-page="home"]');if(hb)hb.click()}}
+}
 let banConfig={uids:[],rooms:[],uidUntil:{}};
 let configUnsubs=[];
 let configRetryTimer=null;
@@ -534,8 +540,9 @@ function startConfigListeners(){
   const onErr=e=>{console.warn('config listener',e);if((e&&e.code)==='permission-denied'&&auth&&auth.currentUser)recoverFromPermissionDenied();if(configRetryTimer)return;configRetryTimer=setTimeout(()=>{configRetryTimer=null;startConfigListeners()},10000)};
   configUnsubs.push(db.collection('config').doc('app').onSnapshot(snap=>{
     const d=snap.exists?snap.data():{};
-    appConfig={maintenance:!!(d&&d.maintenance),message:(d&&d.message)||''};
+    appConfig={maintenance:!!(d&&d.maintenance),message:(d&&d.message)||'',features:{games:!((d&&d.features)&&d.features.games===false),calls:!((d&&d.features)&&d.features.calls===false)}};
     applyAccessState();
+    applyFeatureFlags();
   },onErr));
   configUnsubs.push(db.collection('config').doc('bans').onSnapshot(snap=>{
     const d=snap.exists?snap.data():{};
@@ -552,6 +559,21 @@ function startConfigListeners(){
 }
 // members：管理画面がユーザーを特定できるよう、自分の記録を残す
 function ensureMembers(){if(!S.members||typeof S.members!=='object'||Array.isArray(S.members))S.members={}}
+// エラーログ収集（管理画面の部屋詳細で確認できるよう、部屋に同期する）
+function recordClientError(msg){
+  try{
+    const m=String(msg||'error').slice(0,200);if(!m)return;
+    if(!Array.isArray(S.clientErrors))S.clientErrors=[];
+    const last=S.clientErrors[S.clientErrors.length-1];
+    if(last&&last.msg===m)return;
+    S.clientErrors.push({at:Date.now(),msg:m});
+    S.clientErrors=S.clientErrors.slice(-30);
+    saveLocal();scheduleSync();
+  }catch(e){}
+}
+window.addEventListener('error',e=>{recordClientError((e&&e.message)||'error')});
+window.addEventListener('unhandledrejection',e=>{const r=e&&e.reason;recordClientError('rejection: '+((r&&r.message)||r||'unknown'))});
+
 // アカウントごとのプロフィール自動保存（uid単位で端末に保存し、ログアウト→再ログインでも復元する）
 function loadAcctVault(){try{return JSON.parse(localStorage.getItem('eternity-acct-v1')||'{}')}catch(e){return{}}}
 function saveAccountProfile(){
@@ -568,6 +590,14 @@ function restoreAccountProfile(){
   let changed=false;
   const rec=loadAcctVault()[S.uid];
   const m=(S.members&&S.members[S.uid])||null;
+  // 管理者が設定したプロフィール（adminProfile）が自分の保存より新しければ、そちらを優先して取り込む
+  const ap=(m&&m.adminProfile&&typeof m.adminProfile==='object')?m.adminProfile:null;
+  if(ap&&typeof ap.at==='number'&&ap.at>((rec&&rec.savedAt)||0)){
+    if(ap.name&&ap.name!==S.myName){S.myName=ap.name;changed=true}
+    if(ap.birth&&ap.birth!==S.myBirth){S.myBirth=ap.birth;changed=true}
+    if(ap.avatar&&ap.avatar!==S.myAvatar){S.myAvatar=ap.avatar;changed=true}
+    saveAccountProfile();
+  }
   const fill=(key,recVal,memVal)=>{if(!S[key]&&(recVal||memVal)){S[key]=recVal||memVal;changed=true}};
   fill('myName',rec&&rec.name,m&&m.name);
   fill('myBirth',rec&&rec.birth,m&&m.birth);
@@ -578,8 +608,12 @@ function restoreAccountProfile(){
 function touchMember(){
   ensureMembers();
   if(!auth||!auth.currentUser||!S.uid)return;
-  // 自分の名前・誕生日は自分のメンバー記録に書く（相手の端末はここから読む）
-  S.members[S.uid]={email:auth.currentUser.email||'',name:S.myName||'',birth:S.myBirth||'',avatar:S.myAvatar||'',lastSeen:Date.now()};
+  // 自分の名前・誕生日は自分のメンバー記録に書く（相手の端末はここから読む）。管理者設定とログイン履歴は消さないよう引き継ぐ
+  const prevMem=S.members[S.uid]||{};
+  const myRec={email:auth.currentUser.email||'',name:S.myName||'',birth:S.myBirth||'',avatar:S.myAvatar||'',lastSeen:Date.now()};
+  if(prevMem.adminProfile)myRec.adminProfile=prevMem.adminProfile;
+  if(Array.isArray(prevMem.loginLog))myRec.loginLog=prevMem.loginLog;
+  S.members[S.uid]=myRec;
   pruneMembers();
   seedMoodMigration();
   saveAccountProfile();
@@ -592,7 +626,7 @@ function mergeMembers(remote){
     const l=S.members[k];
     const rSeen=typeof r.lastSeen==='number'?r.lastSeen:0;
     const lSeen=(l&&typeof l.lastSeen==='number')?l.lastSeen:0;
-    if(!l||rSeen>lSeen){S.members[k]={email:typeof r.email==='string'?r.email:'',name:typeof r.name==='string'?r.name:'',birth:typeof r.birth==='string'?r.birth:'',avatar:typeof r.avatar==='string'?r.avatar:'',lastSeen:rSeen};changed=true}
+    if(!l||rSeen>lSeen){const rec={email:typeof r.email==='string'?r.email:'',name:typeof r.name==='string'?r.name:'',birth:typeof r.birth==='string'?r.birth:'',avatar:typeof r.avatar==='string'?r.avatar:'',lastSeen:rSeen};if(r.adminProfile&&typeof r.adminProfile==='object'&&!Array.isArray(r.adminProfile))rec.adminProfile={name:typeof r.adminProfile.name==='string'?r.adminProfile.name:'',birth:typeof r.adminProfile.birth==='string'?r.adminProfile.birth:'',avatar:typeof r.adminProfile.avatar==='string'?r.adminProfile.avatar:'',at:typeof r.adminProfile.at==='number'?r.adminProfile.at:0};else if(l&&l.adminProfile)rec.adminProfile=l.adminProfile;const logs=new Map();((l&&l.loginLog)||[]).forEach(x=>{if(x&&typeof x.at==='number')logs.set(x.at,x)});(Array.isArray(r.loginLog)?r.loginLog:[]).forEach(x=>{if(x&&typeof x.at==='number')logs.set(x.at,{at:x.at,ua:typeof x.ua==='string'?x.ua.slice(0,120):''})});if(logs.size)rec.loginLog=[...logs.values()].sort((a,b)=>a.at-b.at).slice(-20);S.members[k]=rec;changed=true}
   }
   if(pruneMembers())changed=true;
   restoreAccountProfile(); // 自分のメンバー記録が届いたら、空のプロフィール（名前・誕生日・アバター）を復元する
@@ -622,7 +656,7 @@ const SECTIONS={
   letters:['letters'],
   annis:['annis'],
   pet:['pet'],
-  settings:['qDate'],
+  settings:['qDate','clientErrors'],
   money:['wallet','bestScores'],
 };
 const LOCAL_ONLY=['album','notif','notifLog','unreadChat','lastDailyNotified','lastAnniNotified','view','_sectionTs','code','linkedCode','roomId','uid','soundOn','myName','partnerName','myBirth','partnerBirth','moodMe','moodPartner'];
@@ -730,7 +764,7 @@ async function pushToFirestore(){
   lastPushed=snap;saveLocal();
   markSyncOk();
 }
-const SECTION_TYPES={messages:'array',events:'array',diary:'array',todos:'array',bucket:'array',answers:'array',letters:'array',annis:'array',moodLog:'array',albumPhotos:'array',albumDeletedIds:'array',moodByUid:'object',pet:'object',wallet:'object',bestScores:'object',pushSubs:'object',members:'object',lastRead:'object'};
+const SECTION_TYPES={messages:'array',events:'array',diary:'array',todos:'array',bucket:'array',answers:'array',letters:'array',annis:'array',moodLog:'array',albumPhotos:'array',albumDeletedIds:'array',clientErrors:'array',moodByUid:'object',pet:'object',wallet:'object',bestScores:'object',pushSubs:'object',members:'object',lastRead:'object'};
 function mergeLastRead(remote){
   if(!remote||typeof remote!=='object'||Array.isArray(remote))return;
   if(!S.lastRead||typeof S.lastRead!=='object')S.lastRead={};
@@ -1888,6 +1922,7 @@ async function startCall(type){
   if(!auth||!auth.currentUser){showToast('通話にはログインが必要だよ');return}
   if(!S.linked||!getRoomId()){showToast('通話には連携が必要だよ。まず招待リンクで連携してね');return}
   if(isBanned()){showToast('利用停止中だよ');return}
+  if(appConfig.features&&appConfig.features.calls===false){showToast('通話は管理者によってオフになっています');return}
   if(typeof RTCPeerConnection==='undefined'){showToast('この端末では通話が使えません');return}
   let stream;
   try{stream=await getCallMedia(type)}

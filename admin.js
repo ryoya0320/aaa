@@ -9,6 +9,7 @@ let roomsData = [];
 let maint = {maintenance:false, message:''};
 let qDoc = null; // config/questions {list, todayOverride}。null = まだ保存されていない
 let bans = {uids:[], rooms:[], uidUntil:{}};
+let appFeatures = {games:true, calls:true};
 
 function showToast(msg){const t=$('toast');if(!t)return;t.textContent=msg;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3000)}
 function esc(s){return String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
@@ -101,6 +102,8 @@ async function loadRooms(){
     renderUsers();
     renderRoomList();
     msg.textContent = '';
+    const _dbs = $('dbStatus'); if(_dbs)_dbs.textContent = '接続OK（' + new Date().toLocaleTimeString('ja-JP') + '）';
+    renderDashboardExtras();
   }catch(e){
     console.warn('loadRooms failed', e);
     const code = (e && e.code) ? e.code : 'unknown';
@@ -201,6 +204,7 @@ async function openRoom(code){
     }
     // 読み取り専用で全文表示（写真は同期されないので含まれません）
     $('roomData').textContent = JSON.stringify(d, null, 2);
+    renderRoomManage(code, d);
   }catch(e){
     console.warn('openRoom failed', e);
     $('roomSummary').innerHTML = '<p class="muted">読み込めませんでした（エラーコード：' + esc((e && e.code) || 'unknown') + '）。Firestoreの権限かネットを確認してね。</p>';
@@ -237,6 +241,7 @@ async function deleteRoomCompletely(code){
     }
     await roomRef.delete();
     showToast('部屋を削除しました');
+    logAdmin('action', '部屋を削除', String(code).toUpperCase());
     if(currentRoom === code){ $('roomDetailCard').classList.add('hidden'); currentRoom = null; }
     loadRooms();
   }catch(e){
@@ -328,7 +333,9 @@ async function loadConfig(){
     ]);
     const ad = appSnap.exists ? (appSnap.data() || {}) : {};
     maint = {maintenance: !!ad.maintenance, message: ad.message || ''};
+    appFeatures = {games: !(ad.features && ad.features.games === false), calls: !(ad.features && ad.features.calls === false)};
     renderMaint();
+    renderFeatures();
     if(qSnap.exists){
       const qd = qSnap.data() || {};
       qDoc = {list: Array.isArray(qd.list) ? qd.list.filter(x=>typeof x==='string' && x.trim()) : [], todayOverride: (qd.todayOverride && typeof qd.todayOverride==='object') ? qd.todayOverride : null};
@@ -355,7 +362,7 @@ function renderMaint(){
 $('maintSave').onclick = async ()=>{
   const next = {maintenance: $('maintToggle').checked, message: $('maintMsg').value.trim()};
   try{
-    await db.collection('config').doc('app').set(next);
+    await db.collection('config').doc('app').set(next, {merge:true});
     maint = next; renderMaint();
     $('maintSaveMsg').textContent = '保存しました';
     showToast(next.maintenance ? 'メンテナンス中にしました' : 'メンテナンスを終了しました');
@@ -523,6 +530,11 @@ async function toggleBanRoom(code){
 // パスワードはハッシュ化されているため、管理者でも見ることはできない。再設定メールを送るのが唯一の方法。
 function collectUsers(){
   const map = new Map();
+  const msgCounts = {};
+  roomsData.forEach(r=>{
+    const msgs = Array.isArray(r.data && r.data.messages) ? r.data.messages : [];
+    msgs.forEach(m=>{ if(m && m.from)msgCounts[m.from] = (msgCounts[m.from] || 0) + 1; });
+  });
   roomsData.forEach(r=>{
     const members = (r.data && r.data.members && typeof r.data.members === 'object') ? r.data.members : {};
     Object.keys(members).forEach(uidKey=>{
@@ -530,10 +542,10 @@ function collectUsers(){
       const seen = typeof m.lastSeen === 'number' ? m.lastSeen : 0;
       const cur = map.get(uidKey);
       if(!cur){
-        map.set(uidKey, {uid: uidKey, name: m.name || '', email: m.email || '', rooms: [r.code], lastSeen: seen});
+        map.set(uidKey, {uid: uidKey, name: m.name || '', email: m.email || '', birth: m.birth || '', avatar: m.avatar || '', rooms: [r.code], lastSeen: seen, msgCount: msgCounts[uidKey] || 0});
       }else{
         if(!cur.rooms.includes(r.code))cur.rooms.push(r.code);
-        if(seen > cur.lastSeen){ cur.lastSeen = seen; if(m.name)cur.name = m.name; if(m.email)cur.email = m.email; }
+        if(seen > cur.lastSeen){ cur.lastSeen = seen; if(m.name)cur.name = m.name; if(m.email)cur.email = m.email; if(m.birth)cur.birth = m.birth; if(m.avatar)cur.avatar = m.avatar; }
       }
     });
   });
@@ -551,11 +563,16 @@ function renderUsers(){
       (banned ? ' <span class="pill">BAN中</span>' : '') +
       '<br><span class="muted">uid: ' + esc(u.uid) + '</span>' +
       '<br><span class="muted">部屋：' + u.rooms.map(c=>esc(String(c).toUpperCase())).join('、') + ' ／ 最終アクセス：' + esc(fmtTime(u.lastSeen)) + '（' + esc(fmtRel(u.lastSeen)) + '）</span>' +
-      '<br><button class="small secondary" data-user-reset="' + esc(u.email || '') + '" data-user-name="' + esc(u.name || '') + '">リセットメールを送る</button>' +
+      '<br><span class="muted">誕生日：' + esc(u.birth || '—') + ' ／ 送信メッセージ：' + (u.msgCount || 0) + '件</span>' +
+      '<br><button class="small secondary" data-user-edit="' + esc(u.uid) + '" data-user-room="' + esc(u.rooms[0] || '') + '" data-user-name="' + esc(u.name || '') + '">情報を編集</button>' +
+      '<button class="small secondary" data-user-log="' + esc(u.uid) + '" data-user-name="' + esc(u.name || '') + '">ログイン履歴</button>' +
+      '<button class="small secondary" data-user-reset="' + esc(u.email || '') + '" data-user-name="' + esc(u.name || '') + '">リセットメールを送る</button>' +
       '<button class="small ' + (banned ? 'secondary' : 'danger') + '" data-user-ban="' + esc(u.uid) + '">' + (banned ? 'BANを解除する' : 'このユーザーをBANする') + '</button>' +
       '<button class="small danger" data-user-del="' + esc(u.uid) + '" data-user-name="' + esc(u.name || '') + '">記録を削除</button>' +
       tempBanButtonsHtml(u.uid, u.name) + '</div>';
   }).join('');
+  el.querySelectorAll('[data-user-edit]').forEach(b=>b.onclick=()=>editUserProfile(b.dataset.userEdit, b.dataset.userRoom, b.dataset.userName));
+  el.querySelectorAll('[data-user-log]').forEach(b=>b.onclick=()=>showLoginLog(b.dataset.userLog, b.dataset.userName));
   el.querySelectorAll('[data-user-reset]').forEach(b=>b.onclick=()=>sendResetMail(b.dataset.userReset, b.dataset.userName));
   el.querySelectorAll('[data-user-ban]').forEach(b=>b.onclick=()=>toggleBanUid(b.dataset.userBan));
   el.querySelectorAll('[data-user-del]').forEach(b=>b.onclick=()=>deleteUserRecord(b.dataset.userDel, b.dataset.userName));
@@ -579,6 +596,7 @@ async function deleteUserRecord(uid, name){
   }
   if(bans.uids.includes(uid)){ bans.uids = bans.uids.filter(x=>x !== uid); saveBans(); }
   showToast(failed ? ('一部の部屋で削除できませんでした（成功 ' + done + ' 部屋）') : 'ユーザーの記録を削除しました');
+  if(!failed)logAdmin('action', 'ユーザーの記録を削除', name || uid);
   loadRooms();
 }
 async function sendResetMail(email, name){
@@ -645,6 +663,7 @@ async function sendBroadcast(){
     }
     msg.textContent = '送信完了：成功 ' + ok + ' 件／失敗 ' + ng + ' 件';
     showToast('お知らせを送信しました（成功 ' + ok + ' 件）');
+    logAdmin('broadcast', 'お知らせ送信', title + '｜' + body.slice(0, 60) + '（成功' + ok + '件／失敗' + ng + '件）');
   }catch(e){
     console.warn('broadcast failed', e);
     msg.textContent = '送信できませんでした。ログイン状態とネットを確認してね';
@@ -700,6 +719,453 @@ async function sendNotifTest(i, btn){
   btn.disabled = false;
 }
 
+// ---------- 部屋の詳細管理（記念日・予定・日記・アルバム・回答・エラー） ----------
+const adminMediaCache = new Map();
+let mngAlbumAction = null;
+function roomDataOf(code){
+  const r = roomsData.find(x=>x.code === code);
+  return (r && r.data) || {};
+}
+async function adminSetRoomFields(code, fields, sections){
+  const r = roomsData.find(x=>x.code === code);
+  const cur = (r && r.data) || {};
+  const ts = {...(cur._sectionTs || {})};
+  const now = Date.now();
+  (sections || []).forEach(s=>{ ts[s] = now; });
+  await db.collection('couples').doc(code).set(adminSanitize({...fields, _sectionTs: ts, updatedAt: now}), {merge: true});
+  if(r){ Object.assign(r.data, fields); r.data._sectionTs = ts; r.data.updatedAt = now; }
+}
+async function adminLoadPhoto(code, mediaId){
+  const key = code + '/' + mediaId;
+  if(adminMediaCache.has(key))return adminMediaCache.get(key);
+  const ref = db.collection('couples').doc(code).collection('media').doc(mediaId);
+  const ms = await ref.get();
+  if(!ms.exists)throw new Error('not found');
+  const meta = ms.data() || {};
+  if(meta.type && meta.type !== 'photo')throw new Error('not photo');
+  let b64 = '';
+  const n = typeof meta.chunks === 'number' ? meta.chunks : 0;
+  for(let i = 0; i < n; i++){
+    const cs = await ref.collection('chunks').doc(String(i).padStart(4, '0')).get();
+    if(!cs.exists)throw new Error('chunk missing');
+    b64 += (cs.data() || {}).data || '';
+  }
+  const url = 'data:image/jpeg;base64,' + b64;
+  adminMediaCache.set(key, url);
+  return url;
+}
+async function adminUploadMedia(code, mediaId, meta, b64){
+  const ref = db.collection('couples').doc(code).collection('media').doc(mediaId);
+  const chunks = [];
+  for(let i = 0; i < b64.length; i += 700000)chunks.push(b64.slice(i, i + 700000));
+  await ref.set(adminSanitize({...meta, chunks: chunks.length}));
+  for(let i = 0; i < chunks.length; i++)await ref.collection('chunks').doc(String(i).padStart(4, '0')).set({data: chunks[i]});
+}
+async function adminDeleteMedia(code, mediaId){
+  try{
+    const ref = db.collection('couples').doc(code).collection('media').doc(mediaId);
+    const cs = await ref.collection('chunks').get();
+    const batch = db.batch();
+    cs.forEach(d=>batch.delete(d.ref));
+    batch.delete(ref);
+    await batch.commit();
+    adminMediaCache.delete(code + '/' + mediaId);
+  }catch(e){ console.warn('admin media delete failed', e); }
+}
+function adminCompressPhoto(file){
+  return new Promise((resolve, reject)=>{
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = ()=>{
+      try{
+        let w = img.naturalWidth, h = img.naturalHeight;
+        const scale = Math.min(1, 1280 / Math.max(w, h));
+        w = Math.max(1, Math.round(w * scale)); h = Math.max(1, Math.round(h * scale));
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        let q = 0.8;
+        const attempt = ()=>{
+          cv.toBlob(async blob=>{
+            if(!blob){ URL.revokeObjectURL(url); reject(new Error('encode failed')); return; }
+            if(blob.size < 900000 || q <= 0.45){
+              const b64 = await new Promise((res, rej)=>{ const rd = new FileReader(); rd.onload = ()=>{ const s = String(rd.result || ''); res(s.slice(s.indexOf(',') + 1)); }; rd.onerror = rej; rd.readAsDataURL(blob); });
+              URL.revokeObjectURL(url);
+              resolve({b64, w, h, size: blob.size});
+            }else{ q -= 0.2; attempt(); }
+          }, 'image/jpeg', q);
+        };
+        attempt();
+      }catch(e){ URL.revokeObjectURL(url); reject(e); }
+    };
+    img.onerror = e=>{ URL.revokeObjectURL(url); reject(e); };
+    img.src = url;
+  });
+}
+function diaryListHtml(diary){
+  return diary.length ? diary.map(x=>'<div class="item"><b>' + esc(x.title || '無題') + '</b> <span class="muted">' + esc(x.date || '') + ' ' + esc(x.mood || '') + (x.name ? ' ' + esc(x.name) : '') + '</span><div>' + esc(x.body || '') + '</div><button class="small secondary" data-mng="diary-edit" data-id="' + esc(x.id || '') + '">編集</button> <button class="small danger" data-mng="diary-del" data-id="' + esc(x.id || '') + '">削除</button></div>').join('') : '<p class="muted">日記はありません</p>';
+}
+function renderRoomManage(code, freshData){
+  const box = $('roomManage');
+  if(!box)return;
+  const r = roomsData.find(x=>x.code === code);
+  if(r && freshData)r.data = freshData;
+  const d = roomDataOf(code);
+  const members = (d.members && typeof d.members === 'object') ? d.members : {};
+  const names = Object.values(members).map(m=>m.name).filter(Boolean);
+  let days = '—';
+  if(d.anniv){ const t = new Date(d.anniv + 'T00:00:00'); if(!isNaN(t))days = String(Math.floor((Date.now() - t.getTime()) / 86400000) + 1) + '日'; }
+  const annis = Array.isArray(d.annis) ? d.annis : [];
+  const events = (Array.isArray(d.events) ? d.events.slice() : []).sort((a, b)=>String(a.date).localeCompare(String(b.date)));
+  const diary = (Array.isArray(d.diary) ? d.diary.slice() : []).sort((a, b)=>String(b.date).localeCompare(String(a.date)));
+  const album = (Array.isArray(d.albumPhotos) ? d.albumPhotos.slice() : []).sort((a, b)=>((b.ts || 0) - (a.ts || 0)));
+  const answers = (Array.isArray(d.answers) ? d.answers.slice() : []).reverse();
+  const errors = (Array.isArray(d.clientErrors) ? d.clientErrors.slice() : []).reverse();
+  let h = '';
+  h += '<h3>💑 ふたりの情報</h3><p class="muted">' + names.map(esc).join(' 💕 ') + '（交際 ' + days + '）</p>';
+  h += '<div class="row"><label>交際開始日 <input type="date" id="mngAnniv" value="' + esc(d.anniv || '') + '"></label><button class="small" data-mng="anniv">保存する</button></div>';
+  h += '<h3>🎂 記念日</h3>' + (annis.length ? annis.map(a=>'<div class="item">' + esc(a.name || '') + ' <span class="muted">' + esc(a.date || '') + '</span> <button class="small danger" data-mng="anni-del" data-id="' + esc(a.id || '') + '">削除</button></div>').join('') : '<p class="muted">記念日はありません</p>');
+  h += '<div class="row"><input id="mngAnniName" placeholder="記念日の名前"><input type="date" id="mngAnniDate"><button class="small" data-mng="anni-add">追加する</button></div>';
+  h += '<h3>📅 予定（' + events.length + '件）</h3>' + (events.length ? events.map(ev=>'<div class="item"><span class="muted">' + esc(ev.date || '') + '</span> <span class="pill">' + esc(ev.kind || 'その他') + '</span> ' + esc(ev.title || '') + ' <button class="small secondary" data-mng="ev-edit" data-id="' + esc(ev.id || '') + '">編集</button> <button class="small danger" data-mng="ev-del" data-id="' + esc(ev.id || '') + '">削除</button></div>').join('') : '<p class="muted">予定はありません</p>');
+  h += '<div class="row"><input type="date" id="mngEvDate"><input id="mngEvTitle" placeholder="予定のタイトル"><select id="mngEvKind"><option>デート</option><option>記念日</option><option>誕生日</option><option>その他</option></select><button class="small" data-mng="ev-add">追加する</button></div>';
+  h += '<h3>📖 日記（' + diary.length + '件）</h3><div class="row"><input id="mngDiarySearch" placeholder="日記を検索（タイトル・本文）"></div><div id="mngDiaryList">' + diaryListHtml(diary) + '</div>';
+  h += '<h3>📷 アルバム（' + album.length + '枚）</h3><div class="row"><button class="small" data-mng="album-add">写真を追加</button><button class="small danger" data-mng="album-clear">アルバムをすべて削除</button></div><input type="file" id="mngAlbumFile" accept="image/*" class="hidden"><div class="albumgrid">' + (album.length ? album.map(p=>'<div><div data-adm-album="' + esc(p.mediaId || '') + '" style="min-height:60px"><span class="muted">読み込み中…</span></div><div>' + esc(p.comment || '') + ' <span class="muted">' + esc(p.date || '') + '</span></div><button class="small secondary" data-mng="album-comment" data-id="' + esc(p.id || '') + '">コメント</button> <button class="small secondary" data-mng="album-replace" data-id="' + esc(p.id || '') + '">差し替え</button> <button class="small secondary" data-mng="album-up" data-id="' + esc(p.id || '') + '">↑</button> <button class="small secondary" data-mng="album-down" data-id="' + esc(p.id || '') + '">↓</button> <button class="small danger" data-mng="album-del" data-id="' + esc(p.id || '') + '">削除</button></div>').join('') : '<p class="muted">写真はありません</p>') + '</div>';
+  h += '<h3>❓ 質問の回答履歴（最新50件）</h3>' + (answers.length ? answers.slice(0, 50).map(a=>'<div class="item"><span class="muted">' + esc(a.date || '') + '</span> <b>' + esc(a.name || '') + '</b><br>Q：' + esc(a.q || '') + '<br>A：' + esc(a.a || '') + '</div>').join('') : '<p class="muted">回答はまだありません</p>');
+  h += '<h3>⚠️ エラーログ</h3>' + (errors.length ? errors.slice(0, 20).map(e=>'<div class="item"><span class="muted">' + esc(fmtTime(e.at)) + '</span> ' + esc(e.msg || '') + '</div>').join('') : '<p class="muted">エラーは記録されていません</p>');
+  box.innerHTML = h;
+  box.querySelectorAll('[data-adm-album]').forEach(el=>{
+    adminLoadPhoto(code, el.dataset.admAlbum).then(url=>{ el.innerHTML = '<img src="' + url + '" style="width:100%;border-radius:12px">'; }).catch(()=>{ el.innerHTML = '<span class="muted">読み込めませんでした</span>'; });
+  });
+  const ds = $('mngDiarySearch');
+  if(ds)ds.addEventListener('input', ()=>{
+    const q = ds.value.trim().toLowerCase();
+    const list = (Array.isArray(roomDataOf(code).diary) ? roomDataOf(code).diary.slice() : []).sort((a, b)=>String(b.date).localeCompare(String(a.date))).filter(x=>!q || String(x.title || '').toLowerCase().includes(q) || String(x.body || '').toLowerCase().includes(q));
+    $('mngDiaryList').innerHTML = diaryListHtml(list);
+    wireMngButtons(code);
+  });
+  const af = $('mngAlbumFile');
+  if(af)af.onchange = ()=>{ const f = af.files[0]; af.value = ''; if(f)handleMngAlbumFile(code, f); };
+  wireMngButtons(code);
+}
+async function handleMngAlbumFile(code, file){
+  const act = mngAlbumAction; mngAlbumAction = null;
+  if(!act)return;
+  try{
+    showToast('写真をアップロード中…');
+    const cp = await adminCompressPhoto(file);
+    if(act.type === 'add'){
+      const mediaId = adminUid();
+      await adminUploadMedia(code, mediaId, {type: 'photo', album: true, createdBy: 'admin', createdAt: Date.now(), w: cp.w, h: cp.h, mime: 'image/jpeg', size: cp.size}, cp.b64);
+      const d = roomDataOf(code);
+      const photos = (Array.isArray(d.albumPhotos) ? d.albumPhotos.slice() : []);
+      photos.push({id: adminUid(), mediaId, comment: '', date: todayStr(), ts: Date.now(), by: 'admin'});
+      await adminSetRoomFields(code, {albumPhotos: photos}, ['album']);
+      logAdmin('action', 'アルバムに写真を追加', '部屋 ' + String(code).toUpperCase());
+    }else if(act.type === 'replace'){
+      const d = roomDataOf(code);
+      const entry = (d.albumPhotos || []).find(p=>p.id === act.id);
+      if(!entry)throw new Error('not found');
+      await adminDeleteMedia(code, entry.mediaId);
+      await adminUploadMedia(code, entry.mediaId, {type: 'photo', album: true, createdBy: 'admin', createdAt: Date.now(), w: cp.w, h: cp.h, mime: 'image/jpeg', size: cp.size}, cp.b64);
+      logAdmin('action', 'アルバムの写真を差し替え', '部屋 ' + String(code).toUpperCase());
+    }
+    showToast('写真を保存しました');
+  }catch(e){ console.warn('album file failed', e); showToast('保存できませんでした。ネットを確認してね'); }
+  renderRoomManage(code);
+}
+async function albumReorder(code, id, dir){
+  const d = roomDataOf(code);
+  const photos = (Array.isArray(d.albumPhotos) ? d.albumPhotos.slice() : []);
+  const sorted = photos.slice().sort((a, b)=>((b.ts || 0) - (a.ts || 0)));
+  const idx = sorted.findIndex(p=>p.id === id);
+  const j = idx + dir;
+  if(idx < 0 || j < 0 || j >= sorted.length)return;
+  const a = sorted[idx], b = sorted[j];
+  const t = a.ts; a.ts = b.ts; b.ts = t;
+  try{ await adminSetRoomFields(code, {albumPhotos: photos}, ['album']); }catch(e){ showToast('並び替えできませんでした'); }
+  renderRoomManage(code);
+}
+function wireMngButtons(code){
+  const box = $('roomManage');
+  if(!box)return;
+  box.querySelectorAll('[data-mng]').forEach(btn=>{
+    if(btn._wired)return;
+    btn._wired = true;
+    btn.onclick = async ()=>{
+      const act = btn.dataset.mng, id = btn.dataset.id || '';
+      const d = roomDataOf(code);
+      try{
+        if(act === 'anniv'){
+          const v = ($('mngAnniv').value || '').trim();
+          await adminSetRoomFields(code, {anniv: v}, ['profile']);
+          showToast('交際開始日を保存しました');
+          logAdmin('action', '交際開始日を変更', '部屋 ' + String(code).toUpperCase() + ' → ' + v);
+        }else if(act === 'anni-add'){
+          const name = ($('mngAnniName').value || '').trim(), date = $('mngAnniDate').value;
+          if(!name || !date){ showToast('名前と日付を入れてね'); return; }
+          const annis = (Array.isArray(d.annis) ? d.annis.slice() : []);
+          annis.push({id: adminUid(), name, date});
+          await adminSetRoomFields(code, {annis}, ['annis']);
+          showToast('記念日を追加しました');
+        }else if(act === 'anni-del'){
+          if(!confirm('この記念日を削除しますか？'))return;
+          const annis = (Array.isArray(d.annis) ? d.annis : []).filter(a=>a.id !== id);
+          await adminSetRoomFields(code, {annis}, ['annis']);
+          showToast('記念日を削除しました');
+        }else if(act === 'ev-add'){
+          const date = $('mngEvDate').value, title = ($('mngEvTitle').value || '').trim(), kind = $('mngEvKind').value;
+          if(!date || !title){ showToast('日付とタイトルを入れてね'); return; }
+          const events = (Array.isArray(d.events) ? d.events.slice() : []);
+          events.push({id: adminUid(), date, title, kind});
+          await adminSetRoomFields(code, {events}, ['calendar']);
+          showToast('予定を追加しました');
+        }else if(act === 'ev-edit'){
+          const ev = (d.events || []).find(x=>x.id === id); if(!ev)return;
+          const date = prompt('日付（YYYY-MM-DD）', ev.date || ''); if(date === null)return;
+          const title = prompt('タイトル', ev.title || ''); if(title === null)return;
+          const kind = prompt('カテゴリー（デート／記念日／誕生日／その他）', ev.kind || 'その他'); if(kind === null)return;
+          const events = (d.events || []).map(x=>x.id === id ? {...x, date: date.trim(), title: title.trim(), kind: kind.trim()} : x);
+          await adminSetRoomFields(code, {events}, ['calendar']);
+          showToast('予定を変更しました');
+        }else if(act === 'ev-del'){
+          if(!confirm('この予定を削除しますか？'))return;
+          const events = (Array.isArray(d.events) ? d.events : []).filter(x=>x.id !== id);
+          await adminSetRoomFields(code, {events}, ['calendar']);
+          showToast('予定を削除しました');
+        }else if(act === 'diary-edit'){
+          const x = (d.diary || []).find(y=>y.id === id); if(!x)return;
+          const title = prompt('タイトル', x.title || ''); if(title === null)return;
+          const body = prompt('本文', x.body || ''); if(body === null)return;
+          const diary = (d.diary || []).map(y=>y.id === id ? {...y, title: title, body: body} : y);
+          await adminSetRoomFields(code, {diary}, ['diary']);
+          showToast('日記を変更しました');
+        }else if(act === 'diary-del'){
+          if(!confirm('この日記を削除しますか？'))return;
+          const diary = (Array.isArray(d.diary) ? d.diary : []).filter(y=>y.id !== id);
+          await adminSetRoomFields(code, {diary}, ['diary']);
+          showToast('日記を削除しました');
+        }else if(act === 'album-add'){
+          mngAlbumAction = {type: 'add'};
+          $('mngAlbumFile').click();
+          return;
+        }else if(act === 'album-replace'){
+          mngAlbumAction = {type: 'replace', id};
+          $('mngAlbumFile').click();
+          return;
+        }else if(act === 'album-comment'){
+          const p = (d.albumPhotos || []).find(x=>x.id === id); if(!p)return;
+          const c = prompt('写真のコメント', p.comment || ''); if(c === null)return;
+          const photos = (d.albumPhotos || []).map(x=>x.id === id ? {...x, comment: c} : x);
+          await adminSetRoomFields(code, {albumPhotos: photos}, ['album']);
+          showToast('コメントを変更しました');
+        }else if(act === 'album-del'){
+          const p = (d.albumPhotos || []).find(x=>x.id === id); if(!p)return;
+          if(!confirm('この写真をアルバムから削除しますか？'))return;
+          const tomb = (Array.isArray(d.albumDeletedIds) ? d.albumDeletedIds.slice() : []);
+          if(!tomb.includes(id))tomb.push(id);
+          const photos = (d.albumPhotos || []).filter(x=>x.id !== id);
+          await adminSetRoomFields(code, {albumPhotos: photos, albumDeletedIds: tomb}, ['album']);
+          await adminDeleteMedia(code, p.mediaId);
+          showToast('写真を削除しました');
+          logAdmin('action', 'アルバムの写真を削除', '部屋 ' + String(code).toUpperCase());
+        }else if(act === 'album-clear'){
+          const photos = Array.isArray(d.albumPhotos) ? d.albumPhotos : [];
+          if(!photos.length){ showToast('写真はありません'); return; }
+          if(!confirm('アルバムの写真をすべて（' + photos.length + '枚）削除しますか？'))return;
+          if(!confirm('本当に削除しますか？（確認2回目）'))return;
+          const tomb = (Array.isArray(d.albumDeletedIds) ? d.albumDeletedIds.slice() : []);
+          photos.forEach(p=>{ if(!tomb.includes(p.id))tomb.push(p.id); });
+          await adminSetRoomFields(code, {albumPhotos: [], albumDeletedIds: tomb}, ['album']);
+          for(const p of photos)await adminDeleteMedia(code, p.mediaId);
+          showToast('アルバムを空にしました');
+          logAdmin('action', 'アルバムをすべて削除', '部屋 ' + String(code).toUpperCase());
+        }else if(act === 'album-up'){
+          albumReorder(code, id, -1); return;
+        }else if(act === 'album-down'){
+          albumReorder(code, id, 1); return;
+        }
+      }catch(e){ console.warn('room manage failed', e); showToast('保存できませんでした。権限かネットを確認してね'); }
+      renderRoomManage(code);
+    };
+  });
+}
+
+// ---------- 管理者拡張（履歴・機能設定・部屋作成・ユーザー編集・バックアップ） ----------
+function adminSanitize(v){
+  if(v === undefined)return null;
+  if(v === null || typeof v === 'string' || typeof v === 'boolean')return v;
+  if(typeof v === 'number')return Number.isFinite(v) ? v : null;
+  if(Array.isArray(v))return v.map(adminSanitize);
+  if(typeof v === 'object'){ const o = {}; for(const k in v)o[k] = adminSanitize(v[k]); return o; }
+  return null;
+}
+function adminUid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+async function logAdmin(type, action, detail){
+  try{
+    const ref = db.collection('config').doc('adminLog');
+    const snap = await ref.get();
+    const entries = snap.exists && Array.isArray(snap.data().entries) ? snap.data().entries : [];
+    entries.push({at: Date.now(), type: type || 'action', action: String(action || ''), detail: String(detail || '').slice(0, 200)});
+    await ref.set({entries: entries.slice(-100)});
+  }catch(e){ console.warn('admin log failed', e); }
+}
+async function loadAdminLog(){
+  const bh = $('broadcastHistory'), al = $('adminLogList');
+  if(!bh || !al)return;
+  try{
+    const snap = await db.collection('config').doc('adminLog').get();
+    const entries = snap.exists && Array.isArray(snap.data().entries) ? snap.data().entries : [];
+    const broadcasts = entries.filter(e=>e.type === 'broadcast');
+    bh.innerHTML = broadcasts.length ? broadcasts.slice().reverse().map(e=>'<div class="item"><span class="muted">' + esc(fmtTime(e.at)) + '</span> ' + esc(e.action) + ' <span class="muted">' + esc(e.detail || '') + '</span></div>').join('') : '<p class="muted">お知らせ履歴はまだありません</p>';
+    al.innerHTML = entries.length ? entries.slice().reverse().map(e=>'<div class="item"><span class="muted">' + esc(fmtTime(e.at)) + '</span> ' + esc(e.action) + (e.detail ? ' <span class="muted">' + esc(e.detail) + '</span>' : '') + '</div>').join('') : '<p class="muted">操作履歴はまだありません</p>';
+  }catch(e){ bh.innerHTML = '<p class="muted">読み込めませんでした</p>'; al.innerHTML = ''; }
+}
+function renderFeatures(){
+  const g = $('featGames'), c = $('featCalls');
+  if(g)g.checked = appFeatures.games !== false;
+  if(c)c.checked = appFeatures.calls !== false;
+}
+const _fs = $('featSave'); if(_fs)_fs.onclick = async ()=>{
+  const next = {games: $('featGames').checked, calls: $('featCalls').checked};
+  try{
+    await db.collection('config').doc('app').set({features: next}, {merge: true});
+    appFeatures = next;
+    $('featSaveMsg').textContent = '保存しました';
+    showToast('機能設定を保存しました');
+    logAdmin('action', '機能設定を変更', 'ゲーム:' + (next.games ? 'ON' : 'OFF') + '／通話:' + (next.calls ? 'ON' : 'OFF'));
+  }catch(e){ $('featSaveMsg').textContent = permErrText(e); }
+};
+const _cr = $('configReset'); if(_cr)_cr.onclick = async ()=>{
+  if(!confirm('アプリ設定を初期化しますか？\n（メンテナンス解除＋機能はすべてONに戻ります。質問・BAN・部屋のデータは消えません）'))return;
+  if(!confirm('本当に初期化しますか？（確認2回目）'))return;
+  try{
+    await db.collection('config').doc('app').set({maintenance: false, message: '', features: {games: true, calls: true}});
+    maint = {maintenance: false, message: ''}; appFeatures = {games: true, calls: true};
+    renderMaint(); renderFeatures();
+    $('configResetMsg').textContent = '初期化しました';
+    showToast('アプリ設定を初期化しました');
+    logAdmin('action', 'アプリ設定を初期化', '');
+  }catch(e){ $('configResetMsg').textContent = permErrText(e); }
+};
+const _crb = $('createRoomBtn'); if(_crb)_crb.onclick = async ()=>{
+  const raw = ($('createRoomCode').value || '').trim().toLowerCase();
+  const msg = $('createRoomMsg');
+  if(!/^[a-z0-9]{4,12}$/.test(raw)){ msg.textContent = '部屋コードは半角英数字4〜12文字で入れてね'; return; }
+  try{
+    const ref = db.collection('couples').doc(raw);
+    const snap = await ref.get();
+    if(snap.exists){ msg.textContent = 'その部屋コードは既に使われています'; return; }
+    await ref.set({createdAt: Date.now(), createdBy: 'admin', messages: [], members: {}, pushSubs: {}, _sectionTs: {}});
+    msg.textContent = '部屋「' + raw.toUpperCase() + '」を作成しました。ふたりにこのコードで参加してもらってね';
+    showToast('部屋を作成しました');
+    logAdmin('action', '部屋を新規作成', raw.toUpperCase());
+    $('createRoomCode').value = '';
+    loadRooms();
+  }catch(e){ console.warn('create room failed', e); msg.textContent = '作成できませんでした。権限かネットを確認してね'; }
+};
+async function renderDashboardExtras(){
+  const vs = $('appVersionAdmin');
+  if(vs){ try{ const r = await fetch('version.json?cb=' + Date.now()); const j = await r.json(); vs.textContent = j.version || '—'; }catch(e){ vs.textContent = '取得失敗'; } }
+  const si = $('storageInfo');
+  if(si){
+    si.textContent = '計算中…';
+    try{
+      let total = 0, count = 0;
+      for(const r of roomsData){
+        const ms = await db.collection('couples').doc(r.code).collection('media').get();
+        ms.forEach(d=>{ const m = d.data() || {}; total += typeof m.size === 'number' ? m.size : 0; count++; });
+      }
+      si.textContent = count + 'ファイル／約' + (total / 1024 / 1024).toFixed(1) + 'MB';
+    }catch(e){ si.textContent = '取得失敗'; }
+  }
+}
+const ADMIN_AVATARS = ['white', 'pink', 'blue', 'mint', 'yellow', 'purple', 'cat', 'bear', 'rabbit', 'chick'];
+async function editUserProfile(uidKey, roomCode, curName){
+  const r = roomsData.find(x=>x.code === roomCode);
+  if(!r){ showToast('部屋が見つかりません'); return; }
+  const members = {...((r.data && r.data.members) || {})};
+  const m = {...(members[uidKey] || {})};
+  const name = prompt('名前（ニックネーム）', m.name || ''); if(name === null)return;
+  const birth = prompt('誕生日（YYYY-MM-DD、空欄でもOK）', m.birth || ''); if(birth === null)return;
+  const avatar = prompt('アバターID（' + ADMIN_AVATARS.join(' / ') + '）', m.avatar || 'white'); if(avatar === null)return;
+  const av = ADMIN_AVATARS.includes(avatar.trim()) ? avatar.trim() : (m.avatar || 'white');
+  members[uidKey] = {...m, name: name.trim(), birth: birth.trim(), avatar: av, adminProfile: {name: name.trim(), birth: birth.trim(), avatar: av, at: Date.now()}};
+  try{
+    await db.collection('couples').doc(roomCode).set({members: adminSanitize(members)}, {merge: true});
+    if(r.data)r.data.members = members;
+    showToast('ユーザー情報を変更しました（本人のアプリにも反映されます）');
+    logAdmin('action', 'ユーザー情報を編集', (name.trim() || curName || uidKey) + '（部屋 ' + String(roomCode).toUpperCase() + '）');
+    renderUsers();
+  }catch(e){ console.warn('user edit failed', e); showToast('変更できませんでした。権限かネットを確認してね'); }
+}
+function showLoginLog(uidKey, name){
+  let rec = null;
+  roomsData.forEach(r=>{ const m = (r.data && r.data.members || {})[uidKey]; if(m && Array.isArray(m.loginLog) && m.loginLog.length)rec = m; });
+  const el = $('userMsg'); if(!el)return;
+  if(!rec){ el.textContent = 'ログイン履歴はまだ記録されていません（新しい版のアプリでログインすると記録されます）'; return; }
+  el.innerHTML = '<b>' + esc(name || 'ユーザー') + ' のログイン履歴</b><br>' + rec.loginLog.slice().reverse().map(x=>esc(fmtTime(x.at)) + ' <span class="muted">' + esc(String(x.ua || '').slice(0, 60)) + '</span>').join('<br>');
+}
+function downloadJson(obj, name){
+  const blob = new Blob([JSON.stringify(obj)], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+}
+const _ea = $('exportAll'); if(_ea)_ea.onclick = async ()=>{
+  try{
+    showToast('エクスポートを作成中…');
+    const [appSnap, qSnap, banSnap] = await Promise.all([
+      db.collection('config').doc('app').get(),
+      db.collection('config').doc('questions').get(),
+      db.collection('config').doc('bans').get(),
+    ]);
+    downloadJson({kind: 'eternity-all-backup', version: 1, exportedAt: new Date().toISOString(), rooms: roomsData.map(r=>({code: r.code, data: r.data})), config: {app: appSnap.exists ? appSnap.data() : null, questions: qSnap.exists ? qSnap.data() : null, bans: banSnap.exists ? banSnap.data() : null}}, 'eternity-all-backup.json');
+    logAdmin('action', '全データをエクスポート', '');
+  }catch(e){ console.warn('export all failed', e); showToast('エクスポートできませんでした'); }
+};
+async function exportRoomData(code){
+  const r = roomsData.find(x=>x.code === code);
+  if(!r)return;
+  showToast('エクスポートを作成中…');
+  const media = {};
+  try{
+    const ms = await db.collection('couples').doc(code).collection('media').get();
+    for(const md of ms.docs){
+      const chunks = {};
+      const cs = await md.ref.collection('chunks').get();
+      cs.forEach(c=>{ chunks[c.id] = (c.data() || {}).data; });
+      media[md.id] = {meta: md.data(), chunks};
+    }
+  }catch(e){ console.warn('media export failed', e); }
+  downloadJson({kind: 'eternity-room-backup', version: 1, code, data: r.data, media, exportedAt: new Date().toISOString()}, 'eternity-room-' + code + '.json');
+  logAdmin('action', '部屋をエクスポート', String(code).toUpperCase());
+}
+async function importRoomData(file){
+  try{
+    const obj = JSON.parse(await file.text());
+    if(!obj || obj.kind !== 'eternity-room-backup' || !obj.code || !obj.data)throw new Error('bad file');
+    const code = String(obj.code).toLowerCase();
+    if(!confirm('部屋「' + code.toUpperCase() + '」をバックアップの内容で上書き復元しますか？\n今のデータは置き換わります。'))return;
+    if(!confirm('本当に復元しますか？（確認2回目）'))return;
+    await db.collection('couples').doc(code).set(adminSanitize(obj.data));
+    if(obj.media){
+      for(const mid in obj.media){
+        const mm = obj.media[mid];
+        const ref = db.collection('couples').doc(code).collection('media').doc(mid);
+        await ref.set(adminSanitize(mm.meta || {}));
+        const chunks = mm.chunks || {};
+        for(const cid in chunks)await ref.collection('chunks').doc(cid).set({data: chunks[cid]});
+      }
+    }
+    showToast('復元しました');
+    logAdmin('action', '部屋を復元', code.toUpperCase());
+    await loadRooms();
+    openRoom(code);
+  }catch(e){ console.warn('import failed', e); showToast('復元できませんでした。ファイルを確認してね'); }
+}
+const _er = $('exportRoom'); if(_er)_er.onclick = ()=>{ if(currentRoom)exportRoomData(currentRoom); };
+const _irb = $('importRoomBtn'); if(_irb)_irb.onclick = ()=>{ const f = $('importRoomFile'); if(f)f.click(); };
+const _irf = $('importRoomFile'); if(_irf)_irf.onchange = ()=>{ const f = _irf.files[0]; _irf.value = ''; if(f)importRoomData(f); };
+
 // ---------- サイドバー切り替え ----------
 document.querySelectorAll('#adminNav [data-sec]').forEach(b=>{
   b.onclick = ()=>{
@@ -710,6 +1176,7 @@ document.querySelectorAll('#adminNav [data-sec]').forEach(b=>{
     if(b.dataset.sec === 'dashboard')renderRecentUsers();
     if(b.dataset.sec === 'announce')renderAnnounce();
     if(b.dataset.sec === 'notif')renderNotifCheck();
+    if(b.dataset.sec === 'history')loadAdminLog();
     window.scrollTo(0, 0);
   };
 });

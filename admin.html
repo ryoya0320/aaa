@@ -50,6 +50,7 @@
   <button data-sec="maint">🛠️ メンテナンス</button>
   <button data-sec="announce">📢 お知らせ送信</button>
   <button data-sec="notif">🔔 通知チェック</button>
+  <button data-sec="history">📜 履歴</button>
   <button data-sec="bans">🚫 BAN管理</button>
   <button data-sec="files">📝 ファイル編集</button>
   <button data-sec="links">🔗 リンク・情報</button>
@@ -60,19 +61,26 @@
 <p>ふたりの部屋の数：<span class="stat" id="roomCount">—</span>　登録ユーザー数：<span class="stat" id="userCount">—</span></p>
 <p>メッセージ総数：<span class="stat" id="totalMsgCount">—</span>　通知の登録数：<span class="stat" id="pushCount">—</span></p>
 <p>最近24時間に動きがあった部屋：<span class="stat" id="activeRoomCount">—</span></p>
+<p>アプリの現在のバージョン：<span class="stat" id="appVersionAdmin">—</span>　データベース：<span class="stat" id="dbStatus">—</span></p>
+<p>ストレージ使用量（写真・動画の合計サイズ目安）：<span class="stat" id="storageInfo">—</span></p>
 <button id="reloadRooms">一覧を更新する</button>
 <p id="adminMsg" class="muted"></p>
 <p class="muted">「ログイン中」かどうかは正確には分からない仕組みのため、この画面では各ユーザーの「最終アクセス」（アプリを開いた記録）で近さを判定しています。🟢＝5分以内、🟡＝24時間以内。</p></div>
 <div class="card"><h2>🕐 最近アクセスしたユーザー</h2><div id="recentUsers"><p class="muted">読み込み中…</p></div></div>
 </section>
 <section class="admin-sec" id="sec-rooms">
-<div class="card"><h2>🏠 部屋一覧</h2><div class="row"><input id="roomSearch" placeholder="部屋コード・名前・メールで検索"></div><div id="roomList" class="room-list"><p class="muted">読み込み中…</p></div></div>
+<div class="card"><h2>🏠 部屋一覧</h2><div class="row"><input id="roomSearch" placeholder="部屋コード・名前・メールで検索"></div><div id="roomList" class="room-list"><p class="muted">読み込み中…</p></div>
+<h3>➕ カップルの部屋を新規作成</h3>
+<p class="muted">空の部屋を作ります。ふたりにはこの部屋コードで参加してもらってね。半角英数字4〜12文字。</p>
+<div class="row"><input id="createRoomCode" placeholder="新しい部屋コード（例：love01）"><button id="createRoomBtn">部屋を作成する</button></div><p id="createRoomMsg" class="muted"></p></div>
 <div class="card hidden" id="roomDetailCard"><h2>🔍 部屋の内容（読み取り専用）</h2>
 <p>部屋コード：<b id="detailCode"></b></p>
 <div id="roomSummary"></div>
 <h3>💬 メッセージ</h3>
 <div id="roomMessages" class="msg-viewer"><p class="muted">部屋を選ぶと表示されます</p></div>
 <details><summary class="muted">生データを見る</summary><pre class="data" id="roomData"></pre></details>
+<div class="row"><button class="secondary" id="exportRoom">この部屋をエクスポート（写真つき）</button><button class="secondary" id="importRoomBtn">バックアップから復元</button><input type="file" id="importRoomFile" accept=".json,application/json" class="hidden"></div>
+<div id="roomManage"></div>
 <h3>🔑 部屋コードの変更</h3>
 <p class="muted">コードを変えると、ふたりとも新しいコードで参加し直す必要があります（データはそのまま引き継がれます）。半角英数字4〜12文字。</p>
 <div class="row"><input id="newRoomCode" placeholder="新しい部屋コード（例：abcd12）"><button id="changeRoomCode">コードを変更する</button></div>
@@ -102,7 +110,20 @@
 <div class="notif-row"><label><input type="checkbox" id="maintToggle"> メンテナンス中にする</label></div>
 <label>ユーザーへのメッセージ</label><input id="maintMsg" placeholder="メンテナンス中です。少し待ってね">
 <button id="maintSave">メンテナンス設定を保存する</button><p id="maintSaveMsg" class="muted"></p>
-<p class="muted">メンテナンス中は、管理者以外のユーザーにメンテナンス画面が表示されます。管理者はそのままアプリを使えます。</p></div>
+<p class="muted">メンテナンス中は、管理者以外のユーザーにメンテナンス画面が表示されます。管理者はそのままアプリを使えます。</p>
+<h3>🎛️ 機能のON・OFF</h3>
+<div class="notif-row"><label><input type="checkbox" id="featGames"> ゲーム機能</label></div>
+<div class="notif-row"><label><input type="checkbox" id="featCalls"> 通話機能</label></div>
+<button id="featSave">機能設定を保存する</button><p id="featSaveMsg" class="muted"></p>
+<h3>♻️ 設定の初期化</h3>
+<p class="muted">メンテナンスを解除し、機能設定をすべてONに戻します（質問・BAN・部屋のデータは消えません）。</p>
+<button class="danger" id="configReset">アプリ設定を初期化する</button><p id="configResetMsg" class="muted"></p></div>
+</section>
+<section class="admin-sec" id="sec-history">
+<div class="card"><h2>📜 履歴</h2>
+<h3>📢 お知らせ履歴</h3><div id="broadcastHistory"><p class="muted">読み込み中…</p></div>
+<h3>🛠️ 操作履歴</h3><div id="adminLogList"><p class="muted">読み込み中…</p></div>
+<p class="muted">履歴は直近100件まで保存されます。</p></div>
 </section>
 <section class="admin-sec" id="sec-announce">
 <div class="card"><h2>📢 お知らせ送信（全員にプッシュ通知）</h2>
@@ -153,6 +174,8 @@
 <p>Firestore データ：<a href="https://console.firebase.google.com/project/futari-infinity/firestore/databases/-default-/data" target="_blank" rel="noopener">Firestore Database</a></p>
 <p>登録ユーザーの完全な一覧：<a href="https://console.firebase.google.com/project/futari-infinity/authentication/users" target="_blank" rel="noopener">Firebase Authentication</a></p>
 <p>ドメイン管理（DNSHE）：<a href="https://my.dnshe.com/" target="_blank" rel="noopener">my.dnshe.com</a>（eternityapp.us.ci、有効期限 2027-12-04）</p>
+<p><button class="secondary" id="exportAll">全データをエクスポート（部屋データ＋設定）</button></p>
+<p class="muted">写真・動画の本体は含まれません。写真つきのバックアップは、部屋一覧の各部屋の詳細から「この部屋をエクスポート（写真つき）」を使ってね。</p>
 </div>
 </section>
 <p class="muted center"><a href="./">← Eternity アプリに戻る</a></p>
@@ -162,4 +185,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="admin.js?v=20261205h"></script></body></html>
+<script src="admin.js?v=20261205i"></script></body></html>
