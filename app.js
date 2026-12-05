@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-fix11'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-fix12'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -181,8 +181,9 @@ if(auth){
     authReady=true; // 最初の認証確定。ここから同期を始めてよい
     permRecoveryTried=false; // ログイン状態が変わったら権限回復をリセットする
     S.uid=user?user.uid:'';
-    if(user){touchMember();if(S.linked)save();else saveLocal()}
+    if(user){restoreAccountProfile();touchMember();if(S.linked)save();else saveLocal()}
     saveLocal();updateAuthUI();
+    if(!user){try{const le=localStorage.getItem('eternity-last-email');const ei=$('authEmail');if(ei&&!ei.value&&le)ei.value=le}catch(e){}}
     startConfigListeners(); // ログイン状態でconfigの読み直し（権限エラーからの回復）
     applyAccessState();
     if(user){ if(S.linked&&S.roomId)startSync(); maybeRegisterPush(); ensurePushRegistration(true); startCallListener(); }
@@ -551,6 +552,29 @@ function startConfigListeners(){
 }
 // members：管理画面がユーザーを特定できるよう、自分の記録を残す
 function ensureMembers(){if(!S.members||typeof S.members!=='object'||Array.isArray(S.members))S.members={}}
+// アカウントごとのプロフィール自動保存（uid単位で端末に保存し、ログアウト→再ログインでも復元する）
+function loadAcctVault(){try{return JSON.parse(localStorage.getItem('eternity-acct-v1')||'{}')}catch(e){return{}}}
+function saveAccountProfile(){
+  if(!S.uid)return;
+  try{
+    const v=loadAcctVault();
+    const rec={email:(auth&&auth.currentUser&&auth.currentUser.email)||'',name:S.myName||'',birth:S.myBirth||'',avatar:S.myAvatar||'',word:S.word||'',savedAt:Date.now()};
+    if(JSON.stringify(v[S.uid])!==JSON.stringify(rec)){v[S.uid]=rec;localStorage.setItem('eternity-acct-v1',JSON.stringify(v))}
+    if(rec.email)localStorage.setItem('eternity-last-email',rec.email);
+  }catch(e){}
+}
+function restoreAccountProfile(){
+  if(!S.uid)return false;
+  let changed=false;
+  const rec=loadAcctVault()[S.uid];
+  const m=(S.members&&S.members[S.uid])||null;
+  const fill=(key,recVal,memVal)=>{if(!S[key]&&(recVal||memVal)){S[key]=recVal||memVal;changed=true}};
+  fill('myName',rec&&rec.name,m&&m.name);
+  fill('myBirth',rec&&rec.birth,m&&m.birth);
+  fill('myAvatar',rec&&rec.avatar,m&&m.avatar);
+  fill('word',rec&&rec.word,'');
+  return changed;
+}
 function touchMember(){
   ensureMembers();
   if(!auth||!auth.currentUser||!S.uid)return;
@@ -558,6 +582,7 @@ function touchMember(){
   S.members[S.uid]={email:auth.currentUser.email||'',name:S.myName||'',birth:S.myBirth||'',avatar:S.myAvatar||'',lastSeen:Date.now()};
   pruneMembers();
   seedMoodMigration();
+  saveAccountProfile();
 }
 function mergeMembers(remote){
   if(!remote||typeof remote!=='object'||Array.isArray(remote))return false;
@@ -570,6 +595,7 @@ function mergeMembers(remote){
     if(!l||rSeen>lSeen){S.members[k]={email:typeof r.email==='string'?r.email:'',name:typeof r.name==='string'?r.name:'',birth:typeof r.birth==='string'?r.birth:'',avatar:typeof r.avatar==='string'?r.avatar:'',lastSeen:rSeen};changed=true}
   }
   if(pruneMembers())changed=true;
+  restoreAccountProfile(); // 自分のメンバー記録が届いたら、空のプロフィール（名前・誕生日・アバター）を復元する
   return changed;
 }
 function mergeMoodByUid(remote){

@@ -49,6 +49,7 @@
   <button data-sec="questions">❓ 質問の管理</button>
   <button data-sec="maint">🛠️ メンテナンス</button>
   <button data-sec="announce">📢 お知らせ送信</button>
+  <button data-sec="notif">🔔 通知チェック</button>
   <button data-sec="bans">🚫 BAN管理</button>
   <button data-sec="files">📝 ファイル編集</button>
   <button data-sec="links">🔗 リンク・情報</button>
@@ -112,6 +113,12 @@
 <button id="announceSend">全員に送信する</button><p id="announceMsg" class="muted"></p>
 <p class="muted">送信は取り消せません。内容をよく確認してから送ってね。</p></div>
 </section>
+<section class="admin-sec" id="sec-notif">
+<div class="card"><h2>🔔 通知チェック</h2>
+<p class="muted">通知を登録している端末の一覧です。「テスト送信」で、その端末にだけテスト通知を送って届くか確認できます。</p>
+<p id="notifSummary">読み込み中…</p>
+<div id="notifList"></div><p id="notifMsg" class="muted"></p></div>
+</section>
 <section class="admin-sec" id="sec-bans">
 <div class="card"><h2>🚫 BAN管理</h2>
 <p class="muted">BANすると、そのユーザー／部屋はアプリを使えなくなります（管理者は除く）。解除はいつでもできます。</p>
@@ -155,4 +162,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="admin.js?v=20261205g"></script></body></html>
+<script src="admin.js?v=20261205h"></script></body></html>

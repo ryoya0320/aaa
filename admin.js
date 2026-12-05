@@ -96,6 +96,7 @@ async function loadRooms(){
     roomsData = rows;
     renderStats();
     renderAnnounce();
+    renderNotifCheck();
     renderBanRooms();
     renderUsers();
     renderRoomList();
@@ -652,6 +653,53 @@ async function sendBroadcast(){
 }
 const _ab = $('announceSend'); if(_ab)_ab.onclick = sendBroadcast;
 
+// ---------- 通知チェック（端末ごとの登録確認＋テスト送信） ----------
+let notifRows = [];
+function collectNotifRows(){
+  const seen = new Set(), rows = [];
+  roomsData.forEach(r=>{
+    const members = (r.data && r.data.members && typeof r.data.members === 'object') ? r.data.members : {};
+    const subs = (r.data && r.data.pushSubs && typeof r.data.pushSubs === 'object') ? r.data.pushSubs : {};
+    Object.keys(subs).forEach(uid=>{
+      const s = subs[uid];
+      if(!s || !s.endpoint || !s.keys || seen.has(s.endpoint))return;
+      seen.add(s.endpoint);
+      const m = members[uid] || {};
+      let host = ''; try{ host = new URL(s.endpoint).host; }catch(e){}
+      rows.push({room: r.code, uid, name: m.name || '', email: m.email || '', host, sub: s});
+    });
+  });
+  return rows;
+}
+function renderNotifCheck(){
+  const list = $('notifList'), sum = $('notifSummary');
+  if(!list || !sum)return;
+  notifRows = collectNotifRows();
+  sum.innerHTML = '登録端末：<b>' + notifRows.length + '</b> 件';
+  if(!notifRows.length){ list.innerHTML = '<p class="muted">通知を登録している端末はありません</p>'; return; }
+  list.innerHTML = notifRows.map((r, i)=>'<div class="item"><b>' + esc(r.name || '（名前なし）') + '</b> <span class="muted">' + esc(r.email || '') + '</span><br><span class="muted">部屋：' + esc(String(r.room).toUpperCase()) + '／送信先：' + esc(r.host) + '</span> <button class="small" data-notif-test="' + i + '">テスト送信</button> <span class="muted" id="notifRes' + i + '"></span></div>').join('');
+  list.querySelectorAll('[data-notif-test]').forEach(b=>b.onclick = ()=>sendNotifTest(parseInt(b.dataset.notifTest, 10), b));
+}
+async function sendNotifTest(i, btn){
+  const row = notifRows[i]; if(!row)return;
+  const resEl = $('notifRes' + i);
+  btn.disabled = true; if(resEl)resEl.textContent = '送信中…';
+  try{
+    let token = await auth.currentUser.getIdToken();
+    const doFetch = tok => fetch(PUSH_WORKER_URL + '/notify', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok},
+      body: JSON.stringify({subscription: row.sub, title: '🔔 通知テスト', body: '管理画面からのテスト通知です。届いていればOKです'})
+    });
+    let res = await doFetch(token);
+    if(res.status === 401){ token = await auth.currentUser.getIdToken(true); res = await doFetch(token); }
+    if(resEl)resEl.textContent = res.ok ? '✅ 送信成功（HTTP ' + res.status + '）' : '❌ 失敗（HTTP ' + res.status + '）';
+  }catch(e){
+    if(resEl)resEl.textContent = '❌ 失敗（通信エラー）';
+  }
+  btn.disabled = false;
+}
+
 // ---------- サイドバー切り替え ----------
 document.querySelectorAll('#adminNav [data-sec]').forEach(b=>{
   b.onclick = ()=>{
@@ -661,6 +709,7 @@ document.querySelectorAll('#adminNav [data-sec]').forEach(b=>{
     if(b.dataset.sec === 'users'){ renderUsers(); }
     if(b.dataset.sec === 'dashboard')renderRecentUsers();
     if(b.dataset.sec === 'announce')renderAnnounce();
+    if(b.dataset.sec === 'notif')renderNotifCheck();
     window.scrollTo(0, 0);
   };
 });
