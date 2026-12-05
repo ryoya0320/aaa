@@ -95,6 +95,7 @@ async function loadRooms(){
     rows.sort((a,b)=>String(b.updated).localeCompare(String(a.updated)));
     roomsData = rows;
     renderStats();
+    renderAnnounce();
     renderBanRooms();
     renderUsers();
     renderRoomList();
@@ -599,6 +600,58 @@ async function sendResetMail(email, name){
   }
 }
 
+// ---------- お知らせ一斉送信 ----------
+const PUSH_WORKER_URL = 'https://eternity-push.eternity-73a2e8d5.workers.dev';
+function collectPushSubs(){
+  const byEndpoint = {};
+  roomsData.forEach(r=>{
+    const subs = (r.data && r.data.pushSubs && typeof r.data.pushSubs === 'object') ? r.data.pushSubs : {};
+    Object.values(subs).forEach(s=>{
+      if(s && s.endpoint && s.keys && s.keys.p256dh && s.keys.auth)byEndpoint[s.endpoint] = s;
+    });
+  });
+  return Object.values(byEndpoint);
+}
+function renderAnnounce(){
+  const el = $('announceCount'); if(!el)return;
+  el.textContent = collectPushSubs().length;
+}
+async function sendBroadcast(){
+  const title = ($('announceTitle').value || '').trim() || '📢 Eternityからのお知らせ';
+  const body = ($('announceBody').value || '').trim();
+  const msg = $('announceMsg'), btn = $('announceSend');
+  if(!body){ msg.textContent = '本文を入力してね'; return; }
+  const subs = collectPushSubs();
+  if(!subs.length){ msg.textContent = '送信先がありません（通知を登録している端末がありません）'; return; }
+  if(!confirm('全員（' + subs.length + '件の端末）にこのお知らせを送りますか？\n\nタイトル：' + title + '\n本文：' + body))return;
+  if(!confirm('本当に送信しますか？（確認2回目）\n送信は取り消せません。'))return;
+  btn.disabled = true;
+  let ok = 0, ng = 0;
+  try{
+    let token = await auth.currentUser.getIdToken();
+    for(let i = 0; i < subs.length; i++){
+      msg.textContent = '送信中… ' + (i + 1) + ' / ' + subs.length;
+      const doFetch = tok => fetch(PUSH_WORKER_URL + '/notify', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tok},
+        body: JSON.stringify({subscription: subs[i], title, body})
+      });
+      try{
+        let res = await doFetch(token);
+        if(res.status === 401){ token = await auth.currentUser.getIdToken(true); res = await doFetch(token); }
+        if(res.ok)ok++; else ng++;
+      }catch(e){ ng++; }
+    }
+    msg.textContent = '送信完了：成功 ' + ok + ' 件／失敗 ' + ng + ' 件';
+    showToast('お知らせを送信しました（成功 ' + ok + ' 件）');
+  }catch(e){
+    console.warn('broadcast failed', e);
+    msg.textContent = '送信できませんでした。ログイン状態とネットを確認してね';
+  }
+  btn.disabled = false;
+}
+const _ab = $('announceSend'); if(_ab)_ab.onclick = sendBroadcast;
+
 // ---------- サイドバー切り替え ----------
 document.querySelectorAll('#adminNav [data-sec]').forEach(b=>{
   b.onclick = ()=>{
@@ -607,6 +660,7 @@ document.querySelectorAll('#adminNav [data-sec]').forEach(b=>{
     if(b.dataset.sec === 'rooms')renderRoomList();
     if(b.dataset.sec === 'users'){ renderUsers(); }
     if(b.dataset.sec === 'dashboard')renderRecentUsers();
+    if(b.dataset.sec === 'announce')renderAnnounce();
     window.scrollTo(0, 0);
   };
 });

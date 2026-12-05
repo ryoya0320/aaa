@@ -48,6 +48,7 @@
   <button data-sec="users">👥 ユーザー管理</button>
   <button data-sec="questions">❓ 質問の管理</button>
   <button data-sec="maint">🛠️ メンテナンス</button>
+  <button data-sec="announce">📢 お知らせ送信</button>
   <button data-sec="bans">🚫 BAN管理</button>
   <button data-sec="files">📝 ファイル編集</button>
   <button data-sec="links">🔗 リンク・情報</button>
@@ -102,6 +103,15 @@
 <button id="maintSave">メンテナンス設定を保存する</button><p id="maintSaveMsg" class="muted"></p>
 <p class="muted">メンテナンス中は、管理者以外のユーザーにメンテナンス画面が表示されます。管理者はそのままアプリを使えます。</p></div>
 </section>
+<section class="admin-sec" id="sec-announce">
+<div class="card"><h2>📢 お知らせ送信（全員にプッシュ通知）</h2>
+<p class="muted">通知を登録している全員の端末に、プッシュ通知を一斉送信します。アプリを閉じていても届きます。</p>
+<p>送信先：<b id="announceCount">—</b> 件の端末</p>
+<label>タイトル</label><input id="announceTitle" value="📢 Eternityからのお知らせ">
+<label>本文</label><textarea id="announceBody" rows="3" style="width:100%" placeholder="お知らせの内容を入力"></textarea>
+<button id="announceSend">全員に送信する</button><p id="announceMsg" class="muted"></p>
+<p class="muted">送信は取り消せません。内容をよく確認してから送ってね。</p></div>
+</section>
 <section class="admin-sec" id="sec-bans">
 <div class="card"><h2>🚫 BAN管理</h2>
 <p class="muted">BANすると、そのユーザー／部屋はアプリを使えなくなります（管理者は除く）。解除はいつでもできます。</p>
@@ -145,4 +155,4 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-<script src="admin.js?v=20261205f"></script></body></html>
+<script src="admin.js?v=20261205g"></script></body></html>
