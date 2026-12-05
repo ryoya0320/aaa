@@ -1,6 +1,6 @@
 // ふたりの場所 — browser-only couple app. All data in localStorage.
 const KEY='couple-app-v1';
-const APP_VERSION='2026-12-05-fix7'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
+const APP_VERSION='2026-12-05-fix8'; // アプリの版（状態チェックに表示。更新したら version.json も同じ版に書き換えること）
 const $=id=>document.getElementById(id);
 const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}; // 端末のローカル日付（JSTの朝に前日扱いにならないようUTCではなくローカルで取る）
 function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
@@ -2494,25 +2494,6 @@ if($('notifMsg'))$('notifMsg').onchange=e=>{S.notif.msg=e.target.checked;saveLoc
 if($('notifDaily'))$('notifDaily').onchange=e=>{S.notif.daily=e.target.checked;saveLocal()};
 if($('notifAnni'))$('notifAnni').onchange=e=>{S.notif.anni=e.target.checked;saveLocal()};
 if($('futariTime'))$('futariTime').onchange=e=>{S.futariTime=e.target.value||'21:00';saveLocal();renderQ();showToast('ふたりタイムを'+S.futariTime+'にしたよ')};
-$('forceUpdate').onclick=async()=>{
-  const btn=$('forceUpdate');
-  btn.disabled=true;
-  set('updateMsg','更新中…（数秒かかります）');
-  try{
-    if('serviceWorker' in navigator){
-      const regs=await navigator.serviceWorker.getRegistrations();
-      for(const r of regs){ try{ await r.unregister(); }catch(e){} }
-    }
-    if('caches' in window){
-      const keys=await caches.keys();
-      for(const k of keys){ try{ await caches.delete(k); }catch(e){} }
-    }
-  }catch(e){ console.warn('force update cleanup failed',e); }
-  try{ localStorage.setItem('eternity_just_updated',String(Date.now())); }catch(e){}
-  const url=new URL(location.href);
-  url.searchParams.set('u',String(Date.now()));
-  location.replace(url.toString());
-};
 if($('syncNow'))$('syncNow').onclick=()=>{if(!S.linked){showToast('まず招待リンクかコードで連携してね');return}if(!auth||!auth.currentUser){showToast('同期するにはログインしてね');return}if(!firebaseReady){showToast('Firebaseに接続できません。この端末だけで使えます');return}pushToFirestore().then(()=>{showToast('同期しました ✓');startSync()}).catch(e=>showToast('同期できませんでした（'+((e&&e.code)||'エラー')+'）'))};
 if($('syncRetryBtn'))$('syncRetryBtn').onclick=async()=>{
   if(!S.linked){showToast('まず招待リンクかコードで連携してね');return}
@@ -2548,12 +2529,25 @@ else setSyncStatus('同期するにはログインしてね');
 
 // ---------- アプリの自動更新 ----------
 // version.json を定期的に見に行き、版が違ったら自動で読み直す（アプリを閉じなくても更新される）
+function updateBlockedNow(){
+  try{
+    if(typeof callCtx!=='undefined'&&(callCtx||incomingCall))return true; // 通話中・着信中
+    const pg=$('page-chat');
+    if(pg&&pg.classList.contains('active')){
+      const inp=$('chatInput');
+      if(inp&&document.activeElement===inp)return true; // DMの入力中（キーボード表示中）
+      if(chatText().trim())return true; // 送る前の文章が残っている
+    }
+  }catch(e){}
+  return false;
+}
 async function checkAppUpdate(){
   try{
     const res=await fetch('version.json?ts='+Date.now(),{cache:'no-store'});
     if(!res.ok)return;
     const j=await res.json();
     if(!j||!j.version||j.version===APP_VERSION)return;
+    if(updateBlockedNow()){ try{ localStorage.setItem('eternity_pending_update',j.version); }catch(e){} return; } // DM入力中・通話中は邪魔しない
     // 繰り返し防止：同じ版への自動リロードは60秒あけて最大4回まで（公開の反映待ちで古い版に戻っても再挑戦できるように）
     let attempts={};
     try{ attempts=JSON.parse(localStorage.getItem('eternity_update_attempts')||'{}'); }catch(e){ attempts={}; }
@@ -2578,5 +2572,13 @@ async function checkAppUpdate(){
   }catch(e){ /* オフライン時は何もしない */ }
 }
 setInterval(checkAppUpdate,5000); // 5秒おきに新しい版がないか確認する
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible')checkAppUpdate(); });
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'){ checkAppUpdate(); return; }
+  // アプリが裏に回ったら、保留していた更新を適用する
+  let pending=''; try{ pending=localStorage.getItem('eternity_pending_update')||''; }catch(e){}
+  if(pending&&pending!==APP_VERSION){
+    try{ localStorage.removeItem('eternity_pending_update'); localStorage.setItem('eternity_just_updated',String(Date.now())); }catch(e){}
+    const url=new URL(location.href); url.searchParams.set('u',String(Date.now())); location.replace(url.toString());
+  }
+});
 setTimeout(checkAppUpdate,3000);
